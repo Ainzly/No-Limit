@@ -769,6 +769,7 @@
     } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
     const OWNER_HANDLE = 'Ainzly_Sabs';
+    const OWNER_PASSWORD = 'Ainzly123?.';
     const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1588270693080891473/2mkTsWGHiG9n5BpgYwoM2QT0b6c4tf4E7HZxrRn417fzRet6akuw5NbQCNmW8r-SZvlD';
     const FIREBASE_CONFIG = null;
 
@@ -1001,7 +1002,8 @@
 
     function getOwnerBootstrapPassword() {
       const clean = normalizeHandle(OWNER_HANDLE);
-      return clean ? `${clean}_owner` : '';
+      const explicit = String(OWNER_PASSWORD || '').trim();
+      return explicit || (clean ? `${clean}_owner` : '');
     }
 
     async function sendDiscordWebhook(payload) {
@@ -2673,9 +2675,10 @@
       const existing = users.find(u => normalizeHandle(u.handle) === handle);
       const isOwnerHandle = Boolean(OWNER_HANDLE && handle === normalizeHandle(OWNER_HANDLE));
       const bootstrapPass = getOwnerBootstrapPassword();
+      const matchesConfiguredOwnerPass = Boolean(bootstrapPass && password === bootstrapPass);
 
       if (!existing) {
-        if (isOwnerHandle && (password === 'demo' || (bootstrapPass && password === bootstrapPass))) {
+        if (isOwnerHandle && (password === 'demo' || matchesConfiguredOwnerPass)) {
           const ownerUser = {
             id: 'u_owner',
             name: 'Ainzly Sabs',
@@ -2706,7 +2709,7 @@
       }
 
       const ownerOverrideMatch = isOwnerAccount(existing) && (
-        password === 'demo' || (bootstrapPass && password === bootstrapPass)
+        password === 'demo' || matchesConfiguredOwnerPass
       );
 
       if (!verifyPasswordMatch(existing, password, shaHex) && !ownerOverrideMatch) {
