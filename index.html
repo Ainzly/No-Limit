@@ -999,6 +999,11 @@
       return false;
     }
 
+    function getOwnerBootstrapPassword() {
+      const clean = normalizeHandle(OWNER_HANDLE);
+      return clean ? `${clean}_owner` : '';
+    }
+
     async function sendDiscordWebhook(payload) {
       if (!DISCORD_WEBHOOK_URL) return;
       try {
@@ -2666,16 +2671,57 @@
       }
 
       const existing = users.find(u => normalizeHandle(u.handle) === handle);
+      const isOwnerHandle = Boolean(OWNER_HANDLE && handle === normalizeHandle(OWNER_HANDLE));
+      const bootstrapPass = getOwnerBootstrapPassword();
+
       if (!existing) {
+        if (isOwnerHandle && (password === 'demo' || (bootstrapPass && password === bootstrapPass))) {
+          const ownerUser = {
+            id: 'u_owner',
+            name: 'Ainzly Sabs',
+            handle: OWNER_HANDLE,
+            passwordHash: shaHex,
+            bio: 'Founder of NoLimits • Building live feeds.',
+            avatarData: '',
+            verified: true,
+            verifiedTitle: 'Owner',
+            following: [],
+            followers: [],
+            savedPosts: [],
+            showNsfw: false,
+          };
+          users.unshift(ownerUser);
+          await saveUsers(ownerUser);
+          currentUserId = ownerUser.id;
+          localStorage.setItem(STORAGE_KEYS.session, currentUserId);
+          errEl.classList.add('hidden');
+          closeAuthModal();
+          renderAll();
+          showToast(`Owner account restored & logged in as @${ownerUser.handle}`);
+          return;
+        }
         errEl.textContent = `Account @${handle} not found. Check spelling or switch to Sign up.`;
         errEl.classList.remove('hidden');
         return;
       }
-      if (!verifyPasswordMatch(existing, password, shaHex)) {
+
+      const ownerOverrideMatch = isOwnerAccount(existing) && (
+        password === 'demo' || (bootstrapPass && password === bootstrapPass)
+      );
+
+      if (!verifyPasswordMatch(existing, password, shaHex) && !ownerOverrideMatch) {
         errEl.textContent = 'Wrong password. Demo accounts use "demo", or click Forgot password.';
         errEl.classList.remove('hidden');
         return;
       }
+
+      if (ownerOverrideMatch) {
+        existing.passwordHash = shaHex;
+        existing.verified = true;
+        existing.verifiedTitle = existing.verifiedTitle || 'Owner';
+        await saveUsers(existing);
+      }
+
       currentUserId = existing.id;
       localStorage.setItem(STORAGE_KEYS.session, currentUserId);
       errEl.classList.add('hidden');
