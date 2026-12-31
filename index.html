@@ -1,0 +1,3105 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>No Limit — TikTok-Style Social Feed</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #09090b;
+      --bg-card: #121215;
+      --accent-pink: #fe2c55;
+      --accent-cyan: #25f4ee;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-main);
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+    .glass {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .tiktok-snap-feed {
+      scroll-snap-type: y mandatory;
+      overflow-y: auto;
+      height: calc(100vh - 5.5rem);
+      padding-bottom: 4rem;
+    }
+    .tiktok-snap-item {
+      scroll-snap-align: start;
+      height: calc(100vh - 6.5rem);
+      min-height: 540px;
+      position: relative;
+      overflow: hidden;
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .vinyl-spin {
+      animation: spinSlow 5s linear infinite;
+    }
+    .brand-icon-bend {
+      border-radius: 34% 46% 36% 44% / 38% 34% 46% 42%;
+      transform: rotate(-7deg) skewX(-4deg);
+      transition: transform 0.25s ease, border-radius 0.25s ease;
+    }
+    .brand-icon-bend:hover {
+      transform: rotate(0deg) skewX(0deg) scale(1.04);
+    }
+    .fb-text-card {
+      min-height: 290px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.25rem 1.75rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .fb-text-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top left, rgba(255,255,255,0.22), transparent 55%);
+      pointer-events: none;
+    }
+    .fb-text-card-inner {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      font-size: clamp(1.35rem, 3vw, 2rem);
+      font-weight: 800;
+      line-height: 1.25;
+      color: #ffffff;
+      text-shadow: 0 2px 14px rgba(0,0,0,0.35);
+      word-break: break-word;
+      max-width: 34rem;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.18s ease-out;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 h-16 glass bg-zinc-950/85 border-b border-zinc-800/90 px-3 sm:px-6 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button onclick="setActiveGroup('foryou'); setFeedTab('foryou');" class="flex items-center gap-2.5 text-left">
+        <div class="brand-icon-bend w-9 h-9 flex items-center justify-center font-black text-white shadow-lg shadow-red-950/60 border border-red-300/25 ring-1 ring-white/15" style="background: linear-gradient(45deg, #dc2626 0%, #991b1b 38%, #18181b 56%, #09090b 100%);">
+          <i data-lucide="flame" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="leading-tight">
+          <div class="font-black tracking-tight text-base sm:text-lg flex items-center gap-1.5">
+            <span>No Limit</span>
+            <span id="cloudBadge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400 font-bold">LOCAL</span>
+          </div>
+          <p class="text-[10px] text-zinc-400 hidden sm:block">Snap Feed • Live Reactions • Groups</p>
+        </div>
+      </button>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="relative flex-1 max-w-md">
+      <input
+        id="searchInput"
+        type="text"
+        oninput="handleSearchInput()"
+        placeholder="Search @users, posts, or #hashtags..."
+        class="w-full px-4 py-2 rounded-full bg-zinc-900 border border-zinc-800 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#25F4EE]"
+      />
+      <div id="searchResultsDropdown" class="hidden absolute left-0 right-0 mt-2 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden z-50 max-h-96 overflow-y-auto"></div>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick="openCreatePostModal()" class="px-3.5 py-2 rounded-full text-xs sm:text-sm font-extrabold bg-gradient-to-r from-[#FE2C55] to-rose-500 text-white hover:brightness-110 transition shadow-md shadow-[#FE2C55]/25">
+        + Post
+      </button>
+
+      <div id="authHeaderButtons" class="flex items-center gap-2">
+        <button onclick="openAuthModal('login')" class="px-3 py-2 rounded-full text-xs sm:text-sm font-bold bg-zinc-900 border border-zinc-700 hover:border-zinc-500">
+          Log in
+        </button>
+        <button onclick="openAuthModal('signup')" class="hidden sm:inline-flex px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-[#25F4EE] text-black hover:brightness-110">
+          Sign up
+        </button>
+      </div>
+
+      <div id="userHeaderMenu" class="hidden relative">
+        <button onclick="toggleUserDropdown()" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+          <div id="headerAvatar" class="w-7 h-7 rounded-full overflow-hidden flex items-center justify-center text-xs font-black bg-zinc-800"></div>
+          <span id="headerHandle" class="text-xs font-bold text-white max-w-[90px] truncate">@user</span>
+        </button>
+        <div id="userDropdown" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl py-1.5 z-50">
+          <button onclick="closeUserDropdown(); openProfileModal();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5">
+            <i data-lucide="user" class="w-4 h-4 text-zinc-300"></i><span>My Profile</span>
+          </button>
+          <button onclick="closeUserDropdown(); openSettingsModal();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5">
+            <i data-lucide="settings" class="w-4 h-4 text-zinc-300"></i><span>Settings &amp; Privacy</span>
+          </button>
+          <button onclick="closeUserDropdown(); openSwitchAccountModal();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5">
+            <i data-lucide="repeat" class="w-4 h-4 text-zinc-300"></i><span>Switch Account</span>
+          </button>
+          <button onclick="closeUserDropdown(); openCloudSetupModal();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5">
+            <i data-lucide="cloud" class="w-4 h-4 text-zinc-300"></i><span>GitHub Cloud Setup</span>
+          </button>
+          <button id="navOwnerPanelBtn" onclick="closeUserDropdown(); openOwnerPanelModal();" class="hidden w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5 text-amber-300 font-semibold">
+            <i data-lucide="crown" class="w-4 h-4 text-amber-300"></i><span>Owner Controls</span>
+          </button>
+          <div class="my-1 border-t border-zinc-800"></div>
+          <button onclick="closeUserDropdown(); logoutUser();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 text-rose-400 font-semibold flex items-center gap-2.5">
+            <i data-lucide="log-out" class="w-4 h-4 text-rose-400"></i><span>Log out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Layout -->
+  <div class="max-w-7xl mx-auto px-2 sm:px-4 pt-3 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left Sidebar: Groups & Suggested Creators -->
+    <aside class="hidden lg:block lg:col-span-3 space-y-4 sticky top-20 h-[calc(100vh-6rem)] overflow-y-auto no-scrollbar pr-1">
+      <div class="rounded-3xl bg-zinc-900/70 border border-zinc-800/90 p-3 space-y-1">
+        <div class="px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-zinc-400">Content Groups</div>
+        <div id="groupButtonsList" class="space-y-1"></div>
+      </div>
+
+      <div class="rounded-3xl bg-zinc-900/70 border border-zinc-800/90 p-3 space-y-2.5">
+        <div class="px-2 flex items-center justify-between">
+          <span class="text-[11px] font-black uppercase tracking-wider text-zinc-400">Trending Tags</span>
+          <button onclick="clearHashtagFilter()" class="text-[11px] text-[#25F4EE] hover:underline">Reset</button>
+        </div>
+        <div id="trendingHashtagsList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="rounded-3xl bg-zinc-900/70 border border-zinc-800/90 p-3 space-y-2.5">
+        <div class="px-2 text-[11px] font-black uppercase tracking-wider text-zinc-400">Suggested Accounts</div>
+        <div id="suggestedCreatorsList" class="space-y-2"></div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Feed Tabs + 1-Post-Per-Scroll Snap Feed -->
+    <main class="lg:col-span-6 space-y-3">
+      <div class="flex items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-2">
+          <button id="tabForYou" onclick="setFeedTab('foryou')" class="px-4 py-1.5 rounded-full text-sm font-extrabold bg-white text-black">
+            For You
+          </button>
+          <button id="tabFollowing" onclick="setFeedTab('following')" class="px-4 py-1.5 rounded-full text-sm font-bold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600">
+            Following
+          </button>
+        </div>
+        <div id="activeFilterBanner" class="hidden items-center gap-2 text-xs bg-zinc-900 border border-zinc-800 px-3 py-1 rounded-full">
+          <span id="activeFilterText" class="text-[#25F4EE] font-bold"></span>
+          <button onclick="clearAllFilters()" class="text-zinc-400 hover:text-white">✕</button>
+        </div>
+      </div>
+
+      <!-- Mobile Group Strip -->
+      <div id="mobileGroupStrip" class="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+      <!-- Single Feed Container -->
+      <div id="feedContainer" class="tiktok-snap-feed no-scrollbar space-y-5 pr-0.5"></div>
+    </main>
+
+    <!-- Right Sidebar: Quick Status -->
+    <aside class="hidden lg:block lg:col-span-3 space-y-4 sticky top-20 h-[calc(100vh-6rem)] overflow-y-auto no-scrollbar pl-1">
+      <div id="rightAccountCard" class="rounded-3xl bg-zinc-900/70 border border-zinc-800/90 p-4 space-y-3"></div>
+
+      <div class="rounded-3xl bg-zinc-900/70 border border-zinc-800/90 p-4 space-y-2">
+        <p class="text-xs font-black uppercase tracking-wider text-zinc-400">How Reactions Work</p>
+        <p class="text-xs text-zinc-300 leading-relaxed">
+          Tap <span class="text-white font-bold">Like</span> to toggle ❤️, or <span class="text-[#25F4EE] font-bold">press &amp; hold</span> (or right-click) to pick Love, Haha, Wow, Sad, or Angry.
+        </p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-zinc-900 border border-zinc-700 text-xs sm:text-sm font-bold text-white shadow-2xl animate-fade-in"></div>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeAuthModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div>
+          <h2 id="authModalTitle" class="text-lg font-extrabold">Log in to NoLimits</h2>
+          <p id="authModalSubtitle" class="text-xs text-zinc-400">Default demo password for starter accounts: <span class="text-zinc-200 font-semibold">demo</span></p>
+        </div>
+        <button onclick="closeAuthModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="flex rounded-2xl bg-zinc-900 p-1 border border-zinc-800">
+          <button id="authTabLogin" onclick="switchAuthMode('login')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-white text-black">Log in</button>
+          <button id="authTabSignup" onclick="switchAuthMode('signup')" class="flex-1 py-2 rounded-xl text-xs font-bold text-zinc-400">Sign up</button>
+        </div>
+
+        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-3">
+          <div id="signupNameField" class="hidden">
+            <label class="block text-xs font-bold text-zinc-400 mb-1">Display Name</label>
+            <input id="authName" type="text" placeholder="Maya Cruz" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-[#25F4EE]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">Handle (@username)</label>
+            <input id="authHandle" type="text" required placeholder="Ainzly_Sabs" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-[#25F4EE]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">Password</label>
+            <input id="authPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-[#25F4EE]" />
+          </div>
+          <p id="authError" class="hidden text-xs text-rose-400 font-semibold"></p>
+          <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-2xl text-sm font-black bg-gradient-to-r from-[#FE2C55] to-rose-500 text-white hover:brightness-110">
+            Log in
+          </button>
+        </form>
+
+        <div class="flex items-center justify-between text-xs pt-1">
+          <button type="button" onclick="openForgotPasswordView()" class="text-[#25F4EE] hover:underline font-semibold">
+            Forgot password?
+          </button>
+          <button id="ownerApprovalsBtn" type="button" onclick="openOwnerApprovalsModal()" class="text-amber-300 hover:underline font-bold">
+            Owner Approvals
+          </button>
+        </div>
+
+        <!-- Forgot Password Panel -->
+        <div id="forgotPasswordPanel" class="hidden pt-3 border-t border-zinc-800 space-y-3">
+          <p class="text-xs text-zinc-300">Enter your @handle to send a reset request to the owner's Discord.</p>
+          <div class="flex gap-2">
+            <input id="forgotHandleInput" type="text" placeholder="@handle" class="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+            <button type="button" onclick="handleForgotPasswordRequest()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#25F4EE] text-black">
+              Request
+            </button>
+          </div>
+          <p id="forgotStatusText" class="text-xs text-zinc-400"></p>
+
+          <form id="resetPasswordForm" onsubmit="handleResetPassword(event)" class="hidden space-y-2 pt-2 border-t border-zinc-800/80">
+            <p class="text-xs text-emerald-400 font-bold">Approved! Set your new password:</p>
+            <input id="resetNewPassword" type="password" required minlength="4" placeholder="New password" class="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+            <button type="submit" class="w-full py-2 rounded-xl text-xs font-black bg-emerald-400 text-black">
+              Save New Password
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner Reset Approvals Modal -->
+  <div id="ownerApprovalsModal" class="hidden fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/85 glass" onclick="if(event.target===this) closeOwnerApprovalsModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold">Owner Reset Requests</h2>
+          <p class="text-xs text-zinc-400">Accept user requests so they can set a new password.</p>
+        </div>
+        <button onclick="closeOwnerApprovalsModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div id="ownerApprovalsList" class="p-4 space-y-2.5 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Owner Controls Modal -->
+  <div id="ownerPanelModal" class="hidden fixed inset-0 z-[66] flex items-center justify-center p-4 bg-black/85 glass" onclick="if(event.target===this) closeOwnerPanelModal()">
+    <div class="w-full max-w-lg rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-amber-300 flex items-center gap-2"><i data-lucide="crown" class="w-5 h-5"></i><span>Owner Controls</span></h2>
+          <p class="text-xs text-zinc-400">Verify accounts, set custom titles, or remove accounts.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeOwnerPanelModal(); openOwnerApprovalsModal();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-400/20 text-amber-300 border border-amber-400/40 hover:bg-amber-400/30">
+            Reset Requests
+          </button>
+          <button onclick="closeOwnerPanelModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+        </div>
+      </div>
+      <div class="px-4 pt-3 pb-2 border-b border-zinc-800/80 bg-zinc-950">
+        <input
+          id="ownerUserSearchInput"
+          type="text"
+          oninput="renderOwnerUsersList()"
+          placeholder="Search accounts by @handle or name..."
+          class="w-full px-3.5 py-2 rounded-xl text-xs bg-zinc-900 border border-zinc-800 text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#25F4EE]"
+        />
+      </div>
+      <div id="ownerUsersList" class="p-4 space-y-2.5 max-h-[56vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Create Post Modal -->
+  <div id="createPostModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeCreatePostModal()">
+    <div class="w-full max-w-lg rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in max-h-[92vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">Create Post</h2>
+        <button onclick="closeCreatePostModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <form onsubmit="handleCreatePost(event)" class="p-6 space-y-4 overflow-y-auto">
+        <textarea id="postTextInput" rows="4" required placeholder="What's on your mind? Add #hashtags..." class="w-full px-4 py-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-[#25F4EE]"></textarea>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">Group</label>
+            <select id="postGroupSelect" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">Text Card Color (if short)</label>
+            <select id="postBgSelect" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm">
+              <option value="linear-gradient(135deg, #1877F2 0%, #6366F1 100%)">Facebook Blue</option>
+              <option value="linear-gradient(135deg, #FE2C55 0%, #FF7A00 100%)">Sunset Coral</option>
+              <option value="linear-gradient(135deg, #0EA5E9 0%, #10B981 100%)">Ocean Mint</option>
+              <option value="linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)">Neon Berry</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">Visibility</label>
+          <select id="postVisibilitySelect" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm">
+            <option value="public">🌍 Public (Visible in feed)</option>
+            <option value="private">🔒 Private (Only you &amp; Owner • Sends to Discord)</option>
+            <option value="draft">📝 Draft (Saved in your Drafts tab)</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold cursor-pointer hover:border-zinc-600">
+            <i data-lucide="image-plus" class="w-4 h-4 text-[#25F4EE]"></i><span>Image / Video</span>
+            <input id="postMediaInput" type="file" accept="image/*,video/*" onchange="handlePostMediaChange(event)" class="hidden" />
+          </label>
+          <button id="editMediaBtn" type="button" onclick="openMediaEditorModal()" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25F4EE]/15 text-[#25F4EE] border border-[#25F4EE]/40 text-xs font-extrabold hover:bg-[#25F4EE]/25">
+            <i data-lucide="scissors" class="w-3.5 h-3.5"></i><span>Edit Media</span>
+          </button>
+          <span id="postMediaFileName" class="text-xs text-zinc-400 truncate max-w-[180px]">No media attached</span>
+          <label class="inline-flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer">
+            <input id="postNsfwInput" type="checkbox" class="accent-amber-400" />
+            <span>18+</span>
+          </label>
+        </div>
+
+        <div id="postMediaPreview" class="hidden rounded-2xl overflow-hidden border border-zinc-800 bg-black max-h-56"></div>
+        <p id="postMediaEditSummary" class="hidden text-[11px] text-[#25F4EE] font-semibold"></p>
+
+        <div class="p-3 rounded-2xl bg-zinc-900/90 border border-zinc-800 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold cursor-pointer hover:border-zinc-600">
+              <i data-lucide="music" class="w-4 h-4 text-[#FE2C55]"></i><span>Upload Audio</span>
+              <input id="postAudioInput" type="file" accept="audio/*" onchange="handlePostAudioChange(event)" class="hidden" />
+            </label>
+            <button type="button" onclick="clearPostAudio()" class="text-[11px] text-zinc-400 hover:text-white">Clear</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="postMusicTitleInput" type="text" maxlength="60" placeholder="Song title (optional)" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+            <input id="postMusicArtistInput" type="text" maxlength="50" placeholder="Artist (optional)" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-zinc-400 mb-1">Or pick a sound uploaded by other users</label>
+            <select id="postCommunitySoundSelect" onchange="applyCommunitySoundSelection(this.value, 'post')" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-[#25F4EE]">
+              <option value="">— Select community sound —</option>
+            </select>
+          </div>
+          <p id="postAudioFileName" class="text-[11px] text-zinc-400 truncate">No music attached</p>
+          <div id="postAudioTrimBox" class="hidden pt-2 border-t border-zinc-800/80 space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-zinc-300 font-semibold">
+              <span>Sound Clip Before Upload</span>
+              <span id="postAudioTrimLabel" class="text-[#25F4EE]">0s – full</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] text-zinc-400 mb-0.5">Start (s)</label>
+                <input id="postAudioStartRange" type="range" min="0" max="60" step="0.5" value="0" oninput="syncPostAudioTrim()" class="w-full accent-[#25F4EE]" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-zinc-400 mb-0.5">Length (s)</label>
+                <input id="postAudioLengthRange" type="range" min="1" max="60" step="0.5" value="15" oninput="syncPostAudioTrim()" class="w-full accent-[#FE2C55]" />
+              </div>
+            </div>
+            <audio id="postAudioPreviewPlayer" controls preload="metadata" class="w-full h-8"></audio>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-2xl text-sm font-black bg-gradient-to-r from-[#FE2C55] to-rose-500 text-white hover:brightness-110">
+          Publish Post
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Media Editor Modal -->
+  <div id="mediaEditorModal" class="hidden fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-black/85 glass" onclick="if(event.target===this) closeMediaEditorModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col animate-fade-in">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2"><i data-lucide="scissors" class="w-5 h-5 text-[#25F4EE]"></i><span>Edit Media</span></h2>
+          <p class="text-[11px] text-zinc-400">Add Text, Filters, Sounds, and Trim before posting.</p>
+        </div>
+        <button type="button" onclick="closeMediaEditorModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div id="editorPreviewStage" class="relative rounded-2xl overflow-hidden border border-zinc-800 bg-black flex items-center justify-center min-h-[220px] max-h-[300px]">
+          <img id="editorPreviewImg" class="hidden w-full max-h-[300px] object-contain" alt="Editor preview" />
+          <video id="editorPreviewVideo" class="hidden w-full max-h-[300px] object-contain" controls playsinline></video>
+          <div id="editorTextOverlay" onpointerdown="startOverlayDrag(event)" class="hidden cursor-grab active:cursor-grabbing select-none touch-none px-3 py-1.5 rounded-xl bg-black/55 text-white font-black text-center text-base sm:text-lg drop-shadow"></div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5 bg-zinc-900 p-1 rounded-2xl border border-zinc-800 text-xs font-extrabold">
+          <button type="button" id="editorTabText" onclick="switchEditorTab('text')" class="py-2 rounded-xl bg-white text-black">Text</button>
+          <button type="button" id="editorTabFilters" onclick="switchEditorTab('filters')" class="py-2 rounded-xl text-zinc-400">Filters</button>
+          <button type="button" id="editorTabSounds" onclick="switchEditorTab('sounds')" class="py-2 rounded-xl text-zinc-400">Sounds</button>
+          <button type="button" id="editorTabTrim" onclick="switchEditorTab('trim')" class="py-2 rounded-xl text-zinc-400">Trim</button>
+        </div>
+
+        <div id="editorPanelText" class="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-zinc-400 font-semibold">Drag the text directly on the preview above.</span>
+            <button type="button" onclick="centerEditorOverlay()" class="text-[11px] text-[#25F4EE] font-bold hover:underline">Center</button>
+          </div>
+          <input id="editorOverlayText" type="text" maxlength="90" oninput="syncEditorPreview()" placeholder="Type overlay text on your image or video..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+          <div class="grid grid-cols-2 gap-2">
+            <select id="editorOverlayPos" onchange="applyPresetOverlayPos(this.value)" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs">
+              <option value="top">Top</option>
+              <option value="center" selected>Center</option>
+              <option value="bottom">Bottom</option>
+            </select>
+            <select id="editorOverlayColor" onchange="syncEditorPreview()" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs">
+              <option value="#ffffff">White</option>
+              <option value="#25f4ee">Cyan</option>
+              <option value="#fde047">Yellow</option>
+              <option value="#fe2c55">Pink</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="editorPanelFilters" class="hidden p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-xs font-bold">
+            <button type="button" onclick="setEditorFilter('none')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">Normal</button>
+            <button type="button" onclick="setEditorFilter('contrast(1.2) saturate(1.35)')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">Vivid</button>
+            <button type="button" onclick="setEditorFilter('grayscale(1) contrast(1.15)')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">B&amp;W</button>
+            <button type="button" onclick="setEditorFilter('sepia(0.65) contrast(1.05)')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">Warm</button>
+            <button type="button" onclick="setEditorFilter('hue-rotate(195deg) saturate(1.2)')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">Cool</button>
+            <button type="button" onclick="setEditorFilter('brightness(1.12) contrast(0.92)')" class="py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#25F4EE]">Soft</button>
+          </div>
+        </div>
+
+        <div id="editorPanelSounds" class="hidden p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold cursor-pointer hover:border-zinc-600">
+              <span>🎵 Upload Sound</span>
+              <input id="editorAudioInput" type="file" accept="audio/*" onchange="handleEditorAudioChange(event)" class="hidden" />
+            </label>
+            <button type="button" onclick="clearEditorSound()" class="text-xs text-zinc-400 hover:text-white">Remove Sound</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="editorSoundTitle" type="text" maxlength="60" placeholder="Sound title" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs" />
+            <input id="editorSoundArtist" type="text" maxlength="50" placeholder="Artist / Preset" class="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-zinc-400 mb-1">Use sound uploaded by other users</label>
+            <select id="editorCommunitySoundSelect" onchange="applyCommunitySoundSelection(this.value, 'editor')" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-[#25F4EE]">
+              <option value="">— Select community sound —</option>
+            </select>
+          </div>
+          <p id="editorSoundStatus" class="text-[11px] text-zinc-400">Uses your post's music attachment or upload a sound here.</p>
+        </div>
+
+        <div id="editorPanelTrim" class="hidden p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <p id="editorTrimHint" class="text-xs text-zinc-300">Slide start and end to trim video &amp; sync sound length.</p>
+            <span id="editorTrimDurationLabel" class="text-[11px] font-extrabold text-[#25F4EE]">0.0s – full</span>
+          </div>
+          <div id="editorTrimVisualizer" class="relative h-10 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex items-end gap-0.5 px-1.5 py-1">
+            <div id="editorTrimWaveBars" class="w-full h-full flex items-end gap-0.5"></div>
+            <div id="editorTrimWindow" class="absolute top-0 bottom-0 bg-[#25F4EE]/20 border-x-2 border-[#25F4EE] pointer-events-none transition-all" style="left:0%;right:0%;"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-zinc-400 mb-1">Start Slide (sec)</label>
+              <input id="editorTrimStartRange" type="range" min="0" max="60" step="0.5" value="0" oninput="syncTrimFromSlider('start')" class="w-full accent-[#25F4EE]" />
+              <input id="editorTrimStart" type="number" min="0" step="0.5" value="0" onchange="syncTrimFromNumber()" class="mt-1 w-full px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-zinc-400 mb-1">End Slide (sec, 0 = full)</label>
+              <input id="editorTrimEndRange" type="range" min="0" max="60" step="0.5" value="0" oninput="syncTrimFromSlider('end')" class="w-full accent-[#FE2C55]" />
+              <input id="editorTrimEnd" type="number" min="0" step="0.5" value="0" onchange="syncTrimFromNumber()" class="mt-1 w-full px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-zinc-800 flex items-center justify-between gap-2">
+        <button type="button" onclick="resetMediaEdits()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300">Reset</button>
+        <button type="button" onclick="applyMediaEdits()" class="px-5 py-2 rounded-xl text-xs font-black bg-[#FE2C55] text-white hover:brightness-110">Apply Edits</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TikTok-Style Comments Drawer Modal -->
+  <div id="commentsModal" class="hidden fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 glass" onclick="if(event.target===this) closeCommentsModal()">
+    <div class="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-fade-in">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h3 id="commentsModalTitle" class="text-sm font-extrabold">Comments</h3>
+        <button onclick="closeCommentsModal()" class="p-1.5 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div id="commentsList" class="flex-1 p-4 space-y-3 overflow-y-auto"></div>
+      <form onsubmit="handleAddComment(event)" class="p-3 border-t border-zinc-800 flex items-center gap-2">
+        <input id="commentInput" type="text" required placeholder="Add a comment..." class="flex-1 px-4 py-2.5 rounded-full bg-zinc-900 border border-zinc-800 text-sm focus:outline-none focus:border-[#25F4EE]" />
+        <button type="submit" class="px-4 py-2.5 rounded-full text-xs font-black bg-[#FE2C55] text-white">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profileModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/80 glass" onclick="if(event.target===this) closeProfileModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-fade-in">
+      <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+        <span id="profileTopHandle" class="text-sm font-extrabold">@user</span>
+        <div class="flex items-center gap-2">
+          <button onclick="copyProfileLink()" class="px-3 py-1.5 rounded-full text-xs font-bold bg-zinc-900 border border-zinc-800 hover:border-zinc-600">Share Link</button>
+          <button onclick="closeProfileModal()" class="p-1.5 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+        </div>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex items-center gap-4">
+          <div id="profileAvatar" class="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center text-xl font-black bg-zinc-800 shrink-0"></div>
+          <div class="min-w-0 flex-1">
+            <h2 id="profileName" class="text-lg font-black truncate"></h2>
+            <p id="profileHandle" class="text-xs text-zinc-400"></p>
+            <p id="profileBio" class="text-xs text-zinc-300 mt-1"></p>
+          </div>
+          <button onclick="closeProfileModal(); openSettingsModal();" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-700 hover:border-zinc-500">Edit</button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <button onclick="openConnectionsModal(currentUserId, 'following')" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="statFollowing" class="text-base font-black">0</div>
+            <div class="text-[11px] text-zinc-400">Following</div>
+          </button>
+          <button onclick="openConnectionsModal(currentUserId, 'followers')" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="statFollowers" class="text-base font-black">0</div>
+            <div class="text-[11px] text-zinc-400">Followers</div>
+          </button>
+          <button onclick="openConnectionsModal(currentUserId, 'mutuals')" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="statMutuals" class="text-base font-black text-[#25F4EE]">0</div>
+            <div class="text-[11px] text-zinc-400">Mutuals</div>
+          </button>
+          <div class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800">
+            <div id="statPosts" class="text-base font-black">0</div>
+            <div class="text-[11px] text-zinc-400">Posts</div>
+          </div>
+        </div>
+
+        <div class="flex border-b border-zinc-800 text-xs font-bold">
+          <button id="profileTabPosts" onclick="setProfileTab('posts')" class="flex-1 py-2.5 text-white border-b-2 border-[#FE2C55]">Posts</button>
+          <button id="profileTabLiked" onclick="setProfileTab('liked')" class="flex-1 py-2.5 text-zinc-400">Liked</button>
+          <button id="profileTabSaved" onclick="setProfileTab('saved')" class="flex-1 py-2.5 text-zinc-400">Saved</button>
+          <button id="profileTabDrafts" onclick="setProfileTab('drafts')" class="flex-1 py-2.5 text-zinc-400">Drafts</button>
+        </div>
+        <div id="profilePostsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Creator View Modal -->
+  <div id="userViewModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/80 glass" onclick="if(event.target===this) closeUserViewModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-fade-in">
+      <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+        <span id="userViewTopHandle" class="text-sm font-extrabold">@creator</span>
+        <button onclick="closeUserViewModal()" class="p-1.5 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div id="userViewAvatar" class="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center text-xl font-black bg-zinc-800 shrink-0"></div>
+            <div class="min-w-0">
+              <h2 id="userViewName" class="text-lg font-black truncate"></h2>
+              <p id="userViewHandle" class="text-xs text-zinc-400"></p>
+              <p id="userViewBio" class="text-xs text-zinc-300 mt-1"></p>
+            </div>
+          </div>
+          <button id="userViewFollowBtn" onclick="toggleFollowFromModal()" class="px-4 py-2 rounded-full text-xs font-black bg-[#FE2C55] text-white shrink-0">Follow</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <button id="userViewFollowingBtn" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="userViewFollowingCount" class="text-base font-black">0</div>
+            <div class="text-[11px] text-zinc-400">Following</div>
+          </button>
+          <button id="userViewFollowersBtn" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="userViewFollowersCount" class="text-base font-black">0</div>
+            <div class="text-[11px] text-zinc-400">Followers</div>
+          </button>
+          <button id="userViewMutualsBtn" class="p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
+            <div id="userViewMutualsCount" class="text-base font-black text-[#25F4EE]">0</div>
+            <div class="text-[11px] text-zinc-400">Mutuals</div>
+          </button>
+        </div>
+
+        <div id="userViewPostsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connections Modal -->
+  <div id="connectionsModal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/85 glass" onclick="if(event.target===this) closeConnectionsModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col animate-fade-in">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h3 id="connectionsTitle" class="text-base font-extrabold">Connections</h3>
+        <button onclick="closeConnectionsModal()" class="p-1.5 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div class="p-3 border-b border-zinc-800 space-y-2">
+        <div class="grid grid-cols-3 gap-1.5 bg-zinc-900 p-1 rounded-2xl">
+          <button id="connTabFollowing" onclick="switchConnectionsTab('following')" class="py-1.5 rounded-xl text-xs font-extrabold">Following</button>
+          <button id="connTabFollowers" onclick="switchConnectionsTab('followers')" class="py-1.5 rounded-xl text-xs font-extrabold">Followers</button>
+          <button id="connTabMutuals" onclick="switchConnectionsTab('mutuals')" class="py-1.5 rounded-xl text-xs font-extrabold">Mutuals</button>
+        </div>
+        <input id="connectionsSearchInput" type="text" oninput="renderConnectionsList()" placeholder="Filter users..." class="w-full px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs focus:outline-none focus:border-[#25F4EE]" />
+      </div>
+      <div id="connectionsList" class="flex-1 p-3 space-y-2 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Privacy Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeSettingsModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">Settings &amp; Privacy</h2>
+        <button onclick="closeSettingsModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <form onsubmit="handleSaveSettings(event)" class="p-6 space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">Display Name</label>
+          <input id="settingsName" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">Bio</label>
+          <textarea id="settingsBio" rows="2" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"></textarea>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-bold cursor-pointer">
+            <span>Upload Avatar</span>
+            <input id="settingsAvatarPicker" type="file" accept="image/*" onchange="handleSettingsAvatarChange(event)" class="hidden" />
+          </label>
+          <span id="settingsAvatarFileName" class="text-xs text-zinc-400 truncate">Default</span>
+        </div>
+        <label class="flex items-center justify-between p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-xs font-bold cursor-pointer">
+          <span>Show 18+ posts</span>
+          <input id="settingsShowNsfw" type="checkbox" class="accent-[#FE2C55] w-4 h-4" />
+        </label>
+        <p id="settingsError" class="hidden text-xs text-rose-400 font-semibold"></p>
+        <button type="submit" class="w-full py-2.5 rounded-2xl text-sm font-black bg-white text-black hover:bg-zinc-200">
+          Save Changes
+        </button>
+        <div class="pt-2 border-t border-zinc-800 flex items-center justify-between">
+          <span class="text-[11px] text-zinc-400">Danger zone</span>
+          <button type="button" onclick="handleDeleteAccount()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/40 hover:bg-rose-500 hover:text-white">
+            Delete Account
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Switch Account Modal -->
+  <div id="switchAccountModal" class="hidden fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeSwitchAccountModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">Switch Account</h2>
+        <button onclick="closeSwitchAccountModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div id="switchAccountList" class="p-4 space-y-2 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Pop-Up Modal -->
+  <div id="deleteConfirmModal" class="hidden fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) cancelDeletePost()">
+    <div class="w-full max-w-sm rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="p-6 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+          <i data-lucide="trash-2" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-base font-black text-white">Delete this post?</h3>
+        <p class="text-xs text-zinc-400 leading-relaxed">This action cannot be undone and will permanently remove the post from your feed.</p>
+      </div>
+      <div class="px-5 pb-5 flex items-center gap-2.5">
+        <button type="button" onclick="cancelDeletePost()" class="flex-1 py-2.5 rounded-2xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800">
+          Cancel
+        </button>
+        <button type="button" onclick="confirmDeletePost()" class="flex-1 py-2.5 rounded-2xl text-xs font-black bg-rose-500 text-white hover:brightness-110">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Cloud Setup Modal -->
+  <div id="cloudSetupModal" class="hidden fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeCloudSetupModal()">
+    <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">GitHub Cloud Setup</h2>
+        <button onclick="closeCloudSetupModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
+      </div>
+      <div class="p-6 space-y-3 text-xs text-zinc-300 leading-relaxed">
+        <p>This app runs out of the box with <span class="text-white font-bold">localStorage</span> + multi-tab auto-sync.</p>
+        <p>To enable cross-device live sync, paste your Firebase config inside the <code class="text-[#25F4EE]">FIREBASE_CONFIG</code> object in this HTML file and deploy to GitHub Pages.</p>
+        <button onclick="closeCloudSetupModal()" class="w-full py-2.5 rounded-2xl text-sm font-black bg-[#25F4EE] text-black">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import {
+      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+    const OWNER_HANDLE = 'Ainzly_Sabs';
+    const DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1588270693080891473/2mkTsWGHiG9n5BpgYwoM2QT0b6c4tf4E7HZxrRn417fzRet6akuw5NbQCNmW8r-SZvlD';
+    const FIREBASE_CONFIG = null;
+
+    const GROUPS = [
+      { id: 'foryou', label: 'For you', icon: 'sparkles' },
+      { id: 'text', label: 'Posts (Text Only)', icon: 'file-text' },
+      { id: 'images', label: 'Images', icon: 'image' },
+      { id: 'videos', label: 'Videos', icon: 'clapperboard' },
+      { id: 'sounds', label: 'Sounds', icon: 'music' },
+      { id: 'nsfw', label: '18+ Contents', icon: 'shield-alert' },
+    ];
+
+    const REACTIONS = {
+      like: { label: 'Like', emoji: '❤️' },
+      love: { label: 'Love', emoji: '😍' },
+      haha: { label: 'Haha', emoji: '😂' },
+      wow:  { label: 'Wow',  emoji: '😮' },
+      sad:  { label: 'Sad',  emoji: '😢' },
+      angry:{ label: 'Angry',emoji: '😡' },
+    };
+
+    const STORAGE_KEYS = {
+      users: 'nolimits_users_v1',
+      posts: 'nolimits_posts_v1',
+      session: 'nolimits_session_v1',
+      resets: 'nolimits_reset_requests_v1',
+    };
+
+    const DEFAULT_USERS = [
+      {
+        id: 'u_owner',
+        name: 'Ainzly Sabs',
+        handle: 'Ainzly_Sabs',
+        passwordHash: 'demo',
+        bio: 'Founder of NoLimits • Building live feeds.',
+        avatarData: '',
+        verified: true,
+        verifiedTitle: 'Owner',
+        following: ['u_leo', 'u_aria'],
+        followers: ['u_leo', 'u_aria'],
+        savedPosts: [],
+        showNsfw: false,
+      },
+      {
+        id: 'u_leo',
+        name: 'Leo Santos',
+        handle: 'leo_plays',
+        passwordHash: 'demo',
+        bio: 'Late-night co-op clips & hardware notes.',
+        avatarData: '',
+        verified: false,
+        verifiedTitle: '',
+        following: ['u_owner'],
+        followers: ['u_owner'],
+        savedPosts: [],
+        showNsfw: false,
+      },
+      {
+        id: 'u_aria',
+        name: 'Aria Reyes',
+        handle: 'aria_beats',
+        passwordHash: 'demo',
+        bio: 'Synth loops, mixes, and studio thoughts.',
+        avatarData: '',
+        verified: false,
+        verifiedTitle: '',
+        following: ['u_owner'],
+        followers: ['u_owner'],
+        savedPosts: [],
+        showNsfw: false,
+      },
+    ];
+
+    const DEFAULT_POSTS = [
+      {
+        id: 'p_1',
+        authorId: 'u_owner',
+        group: 'text',
+        visibility: 'public',
+        text: 'Welcome to NoLimits! Scroll one post at a time, hold Like for reactions, and check out the groups on the left. #NoLimits #Launch',
+        bgStyle: 'linear-gradient(135deg, #1877F2 0%, #6366F1 100%)',
+        mediaType: 'none',
+        mediaData: '',
+        isNsfw: false,
+        createdAt: Date.now() - 1000 * 60 * 30,
+        reactions: { u_leo: 'love' },
+        comments: [
+          { id: 'c_1', authorId: 'u_leo', text: 'Clean snap feed!', createdAt: Date.now() - 1000 * 60 * 20 }
+        ],
+      },
+      {
+        id: 'p_2',
+        authorId: 'u_aria',
+        group: 'text',
+        visibility: 'public',
+        text: 'Testing a new bassline tonight — sometimes a 2-bar loop hits harder than a full drop.',
+        bgStyle: 'linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)',
+        mediaType: 'none',
+        mediaData: '',
+        isNsfw: false,
+        createdAt: Date.now() - 1000 * 60 * 12,
+        reactions: { u_owner: 'like' },
+        comments: [],
+      },
+    ];
+
+    let users = loadJson(STORAGE_KEYS.users, DEFAULT_USERS);
+    let posts = loadJson(STORAGE_KEYS.posts, DEFAULT_POSTS);
+    let resetRequests = loadJson(STORAGE_KEYS.resets, []);
+    let currentUserId = localStorage.getItem(STORAGE_KEYS.session) || null;
+
+    let activeTab = 'foryou';
+    let activeGroup = 'foryou';
+    let activeHashtag = '';
+    let profileTab = 'posts';
+    let activeCommentsPostId = null;
+    let activeUserViewId = null;
+    let connTargetUserId = null;
+    let connActiveTab = 'following';
+    let authMode = 'login';
+    let pendingPostMedia = { type: 'none', data: '', edits: null };
+    let pendingPostAudio = { data: '', fileName: '', startSec: 0, durationSec: 0, totalDuration: 0 };
+    let pendingDeletePostId = null;
+    let pendingOwnerDeleteUserId = null;
+    let pendingSettingsAvatar = null;
+    let reactionHoldTimer = null;
+    let reactionHoldTriggered = false;
+    let db = null;
+    let cloudEnabled = false;
+    let feedObserver = null;
+    let globalAudioMuted = false;
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : structuredClone(fallback);
+      } catch {
+        return structuredClone(fallback);
+      }
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
+      localStorage.setItem(STORAGE_KEYS.posts, JSON.stringify(posts));
+      localStorage.setItem(STORAGE_KEYS.resets, JSON.stringify(resetRequests));
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeHandle(h) {
+      return String(h || '').trim().toLowerCase().replace(/^@+/, '');
+    }
+
+    function getUserById(id) {
+      return users.find(u => u.id === id) || null;
+    }
+
+    function getCurrentUser() {
+      return currentUserId ? getUserById(currentUserId) : null;
+    }
+
+    function isOwnerAccount(user) {
+      const ownerClean = normalizeHandle(OWNER_HANDLE);
+      return Boolean(user && ownerClean && normalizeHandle(user.handle) === ownerClean);
+    }
+
+    function isCurrentUserOwner() {
+      return isOwnerAccount(getCurrentUser());
+    }
+
+    function getMutualIds(userId) {
+      const user = getUserById(userId);
+      if (!user) return [];
+      const following = new Set(user.following || []);
+      return (user.followers || []).filter(id => following.has(id));
+    }
+
+    function getVerifiedBadgeHtml(user) {
+      if (!user) return '';
+      if (isOwnerAccount(user)) {
+        const ownerTitle = String(user.verifiedTitle || 'Owner').trim() || 'Owner';
+        return `<span class="inline-flex items-center gap-1 align-middle"><span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#25F4EE] text-black text-[10px] font-black" title="Verified">✓</span><span class="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide bg-amber-400/20 text-amber-300 border border-amber-400/40">${escapeHtml(ownerTitle)}</span></span>`;
+      }
+      if (user.verified) {
+        const title = String(user.verifiedTitle || '').trim();
+        return `<span class="inline-flex items-center gap-1 align-middle"><span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#25F4EE] text-black text-[10px] font-black" title="Verified">✓</span>${title ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#25F4EE]/15 text-[#25F4EE] border border-[#25F4EE]/30">${escapeHtml(title)}</span>` : ''}</span>`;
+      }
+      return '';
+    }
+
+    function renderAvatarInner(user) {
+      if (user && user.avatarData) {
+        return `<img src="${user.avatarData}" alt="${escapeHtml(user.name)}" onerror="this.onerror=null;this.src='https://placehold.co/120x120/27272a/ffffff?text=NL';" class="w-full h-full object-cover" />`;
+      }
+      const initials = (user?.name || 'NL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      return initials;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    async function hashPassword(password) {
+      const enc = new TextEncoder().encode(password);
+      const buf = await crypto.subtle.digest('SHA-256', enc);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function verifyPasswordMatch(user, plainPassword, shaHex) {
+      if (!user) return false;
+      const stored = String(user.passwordHash || '');
+      if (!stored) return true;
+      if (stored === shaHex) return true;
+      if (stored === plainPassword) return true;
+      if (stored === 'demo' && plainPassword === 'demo') return true;
+      return false;
+    }
+
+    async function sendDiscordWebhook(payload) {
+      if (!DISCORD_WEBHOOK_URL) return;
+      try {
+        await fetch(DISCORD_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        console.warn('Discord webhook failed:', err);
+      }
+    }
+
+    async function getClientTelemetry() {
+      const ua = navigator.userAgent || 'Unknown Device';
+      const platform = navigator.userAgentData?.platform || navigator.platform || 'Unknown OS';
+      const lang = navigator.language || 'unknown';
+      const screenRes = `${window.screen?.width || 0}x${window.screen?.height || 0}`;
+      const deviceSummary = `${platform} • ${screenRes} • ${lang} • ${ua.slice(0, 120)}`;
+
+      let ip = 'Unavailable (client-side)';
+      try {
+        const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.ip) ip = String(data.ip);
+        }
+      } catch {}
+
+      return { ip, deviceSummary };
+    }
+
+    async function saveUsers(userObj) {
+      saveLocal();
+      if (cloudEnabled && db && userObj) {
+        try { await setDoc(doc(db, 'users', userObj.id), userObj); } catch {}
+      }
+    }
+
+    async function savePosts(postObj) {
+      saveLocal();
+      if (cloudEnabled && db && postObj) {
+        try { await setDoc(doc(db, 'posts', postObj.id), postObj); } catch {}
+      }
+    }
+
+    async function saveResetRequests(reqObj) {
+      saveLocal();
+      if (cloudEnabled && db && reqObj) {
+        try { await setDoc(doc(db, 'reset_requests', reqObj.id), reqObj); } catch {}
+      }
+    }
+
+    function initCloudIfConfigured() {
+      if (!FIREBASE_CONFIG || !FIREBASE_CONFIG.projectId) return;
+      try {
+        const app = initializeApp(FIREBASE_CONFIG);
+        db = getFirestore(app);
+        cloudEnabled = true;
+        const badge = document.getElementById('cloudBadge');
+        if (badge) {
+          badge.textContent = 'LIVE';
+          badge.className = 'text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-bold';
+        }
+        onSnapshot(query(collection(db, 'users')), (snap) => {
+          const remoteUsers = snap.docs.map(d => d.data());
+          if (remoteUsers.length) {
+            users = remoteUsers;
+            saveLocal();
+            renderAll();
+          }
+        });
+        onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc')), (snap) => {
+          const remotePosts = snap.docs.map(d => d.data());
+          if (remotePosts.length) {
+            posts = remotePosts;
+            saveLocal();
+            renderAll();
+          }
+        });
+        onSnapshot(query(collection(db, 'reset_requests')), (snap) => {
+          resetRequests = snap.docs.map(d => d.data());
+          saveLocal();
+          renderOwnerApprovalsList();
+        });
+      } catch (err) {
+        console.warn('Firebase init failed:', err);
+      }
+    }
+
+    function syncHeaderUI() {
+      const user = getCurrentUser();
+      const authBtns = document.getElementById('authHeaderButtons');
+      const userMenu = document.getElementById('userHeaderMenu');
+      const navOwnerBtn = document.getElementById('navOwnerPanelBtn');
+      const ownerApprovalsBtn = document.getElementById('ownerApprovalsBtn');
+
+      if (user) {
+        authBtns?.classList.add('hidden');
+        userMenu?.classList.remove('hidden');
+        const av = document.getElementById('headerAvatar');
+        if (av) av.innerHTML = renderAvatarInner(user);
+        const hd = document.getElementById('headerHandle');
+        if (hd) hd.textContent = '@' + user.handle;
+      } else {
+        authBtns?.classList.remove('hidden');
+        userMenu?.classList.add('hidden');
+      }
+
+      const isOwner = isCurrentUserOwner();
+      navOwnerBtn?.classList.toggle('hidden', !isOwner);
+      if (ownerApprovalsBtn) {
+        ownerApprovalsBtn.classList.remove('hidden');
+        ownerApprovalsBtn.title = isOwner ? 'Review password reset requests' : `Owner only (@${normalizeHandle(OWNER_HANDLE)})`;
+      }
+    }
+
+    function setActiveGroup(groupId) {
+      activeGroup = groupId;
+      renderGroups();
+      renderFeed();
+    }
+
+    function setFeedTab(tab) {
+      activeTab = tab;
+      const fy = document.getElementById('tabForYou');
+      const fg = document.getElementById('tabFollowing');
+      if (fy) {
+        fy.className = tab === 'foryou'
+          ? 'px-4 py-1.5 rounded-full text-sm font-extrabold bg-white text-black'
+          : 'px-4 py-1.5 rounded-full text-sm font-bold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600';
+      }
+      if (fg) {
+        fg.className = tab === 'following'
+          ? 'px-4 py-1.5 rounded-full text-sm font-extrabold bg-white text-black'
+          : 'px-4 py-1.5 rounded-full text-sm font-bold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600';
+      }
+      renderFeed();
+    }
+
+    function setHashtagFilter(tag) {
+      activeHashtag = String(tag || '').toLowerCase();
+      renderTrendingHashtags();
+      renderFeed();
+    }
+
+    function clearHashtagFilter() {
+      activeHashtag = '';
+      renderTrendingHashtags();
+      renderFeed();
+    }
+
+    function clearAllFilters() {
+      activeGroup = 'foryou';
+      activeHashtag = '';
+      renderGroups();
+      renderTrendingHashtags();
+      renderFeed();
+    }
+
+    function handleSearchInput() {
+      const input = document.getElementById('searchInput');
+      const drop = document.getElementById('searchResultsDropdown');
+      if (!input || !drop) return;
+      const q = input.value.trim().toLowerCase();
+      if (!q) {
+        drop.classList.add('hidden');
+        drop.innerHTML = '';
+        return;
+      }
+      const clean = normalizeHandle(q);
+      const matchedUsers = users.filter(u =>
+        String(u.name || '').toLowerCase().includes(q) || normalizeHandle(u.handle).includes(clean)
+      ).slice(0, 4);
+      const matchedPosts = posts.filter(p =>
+        (p.visibility || 'public') === 'public' && String(p.text || '').toLowerCase().includes(q)
+      ).slice(0, 4);
+
+      drop.innerHTML = `
+        <div class="p-2 space-y-1">
+          <div class="px-2 py-1 text-[10px] font-black uppercase text-zinc-400">Accounts</div>
+          ${matchedUsers.length ? matchedUsers.map(u => `
+            <button onclick="document.getElementById('searchResultsDropdown').classList.add('hidden'); openUserViewModal('${u.id}');" class="w-full px-3 py-2 rounded-xl hover:bg-zinc-900 flex items-center gap-2 text-left">
+              <div class="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center text-[10px] font-black">${renderAvatarInner(u)}</div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold truncate">${escapeHtml(u.name)}</p>
+                <p class="text-[10px] text-zinc-400 truncate">@${escapeHtml(u.handle)}</p>
+              </div>
+            </button>
+          `).join('') : '<p class="px-3 py-1.5 text-xs text-zinc-500">No users</p>'}
+          <div class="px-2 py-1 text-[10px] font-black uppercase text-zinc-400 border-t border-zinc-800/80 mt-1 pt-2">Posts</div>
+          ${matchedPosts.length ? matchedPosts.map(p => `
+            <button onclick="document.getElementById('searchResultsDropdown').classList.add('hidden'); openCommentsModal('${p.id}');" class="w-full px-3 py-2 rounded-xl hover:bg-zinc-900 text-left text-xs text-zinc-200 truncate">
+              ${escapeHtml(p.text || '')}
+            </button>
+          `).join('') : '<p class="px-3 py-1.5 text-xs text-zinc-500">No posts</p>'}
+        </div>
+      `;
+      drop.classList.remove('hidden');
+    }
+
+    function renderGroups() {
+      const groupSelect = document.getElementById('postGroupSelect');
+      if (groupSelect) {
+        groupSelect.innerHTML = GROUPS.filter(g => g.id !== 'foryou' && g.id !== 'nsfw')
+          .map(g => `<option value="${g.id}">${g.icon} ${g.label}</option>`)
+          .join('');
+      }
+
+      const desktopList = document.getElementById('groupButtonsList');
+      const mobileStrip = document.getElementById('mobileGroupStrip');
+
+      const htmlDesktop = GROUPS.map(g => {
+        const active = activeGroup === g.id;
+        return `
+          <button onclick="setActiveGroup('${g.id}')" class="w-full px-3 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2.5 transition ${active ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800/80'}">
+            <i data-lucide="${g.icon}" class="w-4 h-4"></i>
+            <span>${g.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      const htmlMobile = GROUPS.map(g => {
+        const active = activeGroup === g.id;
+        return `
+          <button onclick="setActiveGroup('${g.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap inline-flex items-center gap-1.5 ${active ? 'bg-white text-black' : 'bg-zinc-900 text-zinc-300 border border-zinc-800'}">
+            <i data-lucide="${g.icon}" class="w-3.5 h-3.5"></i>
+            <span>${g.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      if (desktopList) desktopList.innerHTML = htmlDesktop;
+      if (mobileStrip) mobileStrip.innerHTML = htmlMobile;
+    }
+
+    function renderTrendingHashtags() {
+      const counts = {};
+      posts.forEach(p => {
+        if ((p.visibility || 'public') !== 'public') return;
+        const matches = String(p.text || '').match(/#[A-Za-z0-9_]+/g) || [];
+        matches.forEach(tag => {
+          const key = tag.toLowerCase();
+          counts[key] = (counts[key] || 0) + 1;
+        });
+      });
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const container = document.getElementById('trendingHashtagsList');
+      if (!container) return;
+      container.innerHTML = sorted.length
+        ? sorted.map(([tag, count]) => `
+            <button onclick="setHashtagFilter('${tag}')" class="px-2.5 py-1 rounded-full text-xs font-bold ${activeHashtag === tag ? 'bg-[#25F4EE] text-black' : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'}">
+              ${escapeHtml(tag)} <span class="opacity-70">${count}</span>
+            </button>
+          `).join('')
+        : '<p class="text-xs text-zinc-500 px-2">No hashtags yet.</p>';
+    }
+
+    function renderSuggestedCreators() {
+      const container = document.getElementById('suggestedCreatorsList');
+      if (!container) return;
+      const me = getCurrentUser();
+      const list = users.filter(u => u.id !== currentUserId).slice(0, 5);
+      container.innerHTML = list.map(u => {
+        const isFollowing = Boolean(me?.following?.includes(u.id));
+        return `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-2xl hover:bg-zinc-800/60">
+            <button onclick="openUserViewModal('${u.id}')" class="flex items-center gap-2.5 min-w-0 text-left">
+              <div class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-black bg-zinc-800 shrink-0">${renderAvatarInner(u)}</div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-white truncate flex items-center gap-1">
+                  <span>${escapeHtml(u.name)}</span>
+                  ${getVerifiedBadgeHtml(u)}
+                </p>
+                <p class="text-[10px] text-zinc-400 truncate">@${escapeHtml(u.handle)}</p>
+              </div>
+            </button>
+            <button onclick="toggleFollowUser('${u.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${isFollowing ? 'bg-zinc-800 text-zinc-200' : 'bg-[#FE2C55] text-white'}">
+              ${isFollowing ? 'Following' : 'Follow'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRightAccountCard() {
+      const card = document.getElementById('rightAccountCard');
+      if (!card) return;
+      const me = getCurrentUser();
+      if (!me) {
+        card.innerHTML = `
+          <p class="text-sm font-extrabold">Join NoLimits</p>
+          <p class="text-xs text-zinc-400">Follow creators, react with hold-to-pick emojis, and comment live.</p>
+          <button onclick="openAuthModal('login')" class="w-full py-2.5 rounded-2xl text-xs font-black bg-[#FE2C55] text-white">Log in or Sign up</button>
+        `;
+        return;
+      }
+      const mutuals = getMutualIds(me.id).length;
+      card.innerHTML = `
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center text-sm font-black bg-zinc-800 shrink-0">${renderAvatarInner(me)}</div>
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold truncate flex items-center gap-1">${escapeHtml(me.name)} ${getVerifiedBadgeHtml(me)}</p>
+            <p class="text-xs text-zinc-400 truncate">@${escapeHtml(me.handle)}</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 text-center text-xs">
+          <button onclick="openConnectionsModal('${me.id}', 'following')" class="p-2 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-black">${(me.following || []).length}</div>
+            <div class="text-[10px] text-zinc-400">Following</div>
+          </button>
+          <button onclick="openConnectionsModal('${me.id}', 'followers')" class="p-2 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-black">${(me.followers || []).length}</div>
+            <div class="text-[10px] text-zinc-400">Followers</div>
+          </button>
+          <button onclick="openConnectionsModal('${me.id}', 'mutuals')" class="p-2 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-black text-[#25F4EE]">${mutuals}</div>
+            <div class="text-[10px] text-zinc-400">Mutuals</div>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderPostMedia(post) {
+      const edits = post.mediaEdits || {};
+      const filterCss = edits.filter || 'none';
+      const hasCoords = typeof edits.overlayX === 'number' && typeof edits.overlayY === 'number';
+      const posStyle = hasCoords
+        ? `left:${edits.overlayX}%;top:${edits.overlayY}%;transform:translate(-50%,-50%);`
+        : edits.overlayPos === 'top'
+          ? 'left:50%;top:3rem;transform:translateX(-50%);'
+          : edits.overlayPos === 'bottom'
+            ? 'left:50%;bottom:0.75rem;transform:translateX(-50%);'
+            : 'left:50%;top:50%;transform:translate(-50%,-50%);';
+      const overlayHtml = edits.overlayText ? `
+        <div class="pointer-events-none absolute px-3 py-1 rounded-xl bg-black/55 font-black text-center text-sm sm:text-base shadow max-w-[88%]" style="color:${escapeHtml(edits.overlayColor || '#ffffff')};${posStyle}">
+          ${escapeHtml(edits.overlayText)}
+        </div>
+      ` : '';
+
+      if (post.mediaType === 'image' && post.mediaData) {
+        return `
+          <div class="relative bg-black">
+            <img src="${post.mediaData}" alt="Post media" style="filter:${escapeHtml(filterCss)};" onerror="this.onerror=null;this.src='https://placehold.co/800x600/18181b/ffffff?text=Media+Unavailable';" class="w-full max-h-[520px] object-cover bg-black" />
+            ${overlayHtml}
+          </div>
+        `;
+      }
+      if (post.mediaType === 'video' && post.mediaData) {
+        const startSec = Number(edits.trimStart || 0);
+        const endSec = Number(edits.trimEnd || 0);
+        const srcWithFragment = (startSec > 0 || endSec > 0)
+          ? `${post.mediaData}#t=${startSec}${endSec > startSec ? `,${endSec}` : ''}`
+          : post.mediaData;
+        return `
+          <div class="relative bg-black">
+            <video src="${srcWithFragment}" data-trim-start="${startSec}" data-trim-end="${endSec}" controls playsinline style="filter:${escapeHtml(filterCss)};" class="w-full max-h-[520px] object-cover bg-black"></video>
+            ${overlayHtml}
+          </div>
+        `;
+      }
+      const text = String(post.text || '').trim();
+      const useColoredCard = text.length > 0 && text.length <= 130 && !text.includes('\n');
+      if (useColoredCard) {
+        const bg = post.bgStyle || 'linear-gradient(135deg, #1877F2 0%, #6366F1 100%)';
+        return `
+          <div class="fb-text-card" style="background:${bg};">
+            <div class="fb-text-card-inner">${escapeHtml(text)}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="px-4 py-4 bg-zinc-950 border-t border-b border-zinc-800/80">
+          <p class="text-[15px] leading-relaxed text-zinc-100 whitespace-pre-wrap break-words">${escapeHtml(text)}</p>
+        </div>
+      `;
+    }
+
+    function formatRichText(text) {
+      return escapeHtml(text).replace(/(#[A-Za-z0-9_]+)/g, (tag) =>
+        `<button onclick="event.stopPropagation(); setHashtagFilter('${tag.toLowerCase()}')" class="text-[#25F4EE] font-bold hover:underline">${tag}</button>`
+      );
+    }
+
+    function renderFeed() {
+      const container = document.getElementById('feedContainer');
+      if (!container) return;
+
+      const me = getCurrentUser();
+      const showNsfw = Boolean(me?.showNsfw);
+
+      let list = [...posts].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      list = list.filter(p => {
+        const vis = p.visibility || 'public';
+        if (vis === 'draft') return false;
+        if (vis === 'private') {
+          return Boolean(currentUserId && (p.authorId === currentUserId || isCurrentUserOwner()));
+        }
+        return true;
+      });
+      const isNsfwGroup = activeGroup === 'nsfw';
+      if (!showNsfw && !isNsfwGroup) list = list.filter(p => !p.isNsfw);
+      if (activeTab === 'following') {
+        const followingIds = me?.following || [];
+        list = list.filter(p => followingIds.includes(p.authorId));
+      }
+      if (activeGroup === 'text') {
+        list = list.filter(p => (!p.mediaType || p.mediaType === 'none') && !p.music?.audioData);
+      } else if (activeGroup === 'images') {
+        list = list.filter(p => p.mediaType === 'image');
+      } else if (activeGroup === 'videos') {
+        list = list.filter(p => p.mediaType === 'video');
+      } else if (activeGroup === 'sounds') {
+        list = list.filter(p => Boolean(p.music?.audioData));
+      } else if (activeGroup === 'nsfw') {
+        list = list.filter(p => Boolean(p.isNsfw));
+      }
+      if (activeHashtag) {
+        list = list.filter(p => String(p.text || '').toLowerCase().includes(activeHashtag));
+      }
+
+      const banner = document.getElementById('activeFilterBanner');
+      const bannerText = document.getElementById('activeFilterText');
+      const groupObj = GROUPS.find(g => g.id === activeGroup);
+      if (activeGroup !== 'foryou' || activeHashtag) {
+        banner?.classList.remove('hidden');
+        banner?.classList.add('flex');
+        if (bannerText) {
+          bannerText.textContent = [activeGroup !== 'foryou' ? (groupObj?.label || activeGroup) : '', activeHashtag].filter(Boolean).join(' • ');
+        }
+      } else {
+        banner?.classList.add('hidden');
+        banner?.classList.remove('flex');
+      }
+
+      if (!list.length) {
+        container.innerHTML = `
+          <div class="rounded-3xl bg-zinc-900/70 border border-zinc-800 p-10 text-center space-y-2">
+            <p class="text-base font-extrabold">No posts match this filter</p>
+            <p class="text-xs text-zinc-400">Try switching groups or creating a new post.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(post => {
+        const author = getUserById(post.authorId) || { id: post.authorId, name: 'Creator', handle: 'creator' };
+        const reactions = post.reactions || {};
+        const totalReactions = Object.keys(reactions).length;
+        const myReaction = currentUserId ? reactions[currentUserId] : null;
+        const reactionObj = myReaction ? REACTIONS[myReaction] : null;
+        const isSaved = Boolean(me?.savedPosts?.includes(post.id));
+        const isFollowing = Boolean(me?.following?.includes(author.id));
+        const canDeletePost = Boolean(currentUserId && (currentUserId === author.id || isCurrentUserOwner()));
+        const hasMedia = post.mediaType === 'image' || post.mediaType === 'video';
+        const shortTextCard = !hasMedia && String(post.text || '').trim().length <= 130 && !String(post.text || '').includes('\n');
+        const maxDur = Number(post.music?.durationSec || (post.mediaType === 'video' && post.mediaEdits?.trimEnd > (post.mediaEdits?.trimStart || 0) ? (post.mediaEdits.trimEnd - (post.mediaEdits.trimStart || 0)) : 0));
+
+        return `
+          <article data-post-id="${post.id}" class="tiktok-snap-item rounded-3xl bg-black border border-zinc-800 overflow-hidden shadow-2xl">
+            <div class="relative w-full h-full flex flex-col justify-between">
+              <div class="absolute inset-0 flex items-center justify-center bg-black">
+                <div class="w-full h-full [&>div]:w-full [&>div]:h-full [&_img]:w-full [&_img]:h-full [&_img]:max-h-none [&_img]:object-cover [&_video]:w-full [&_video]:h-full [&_video]:max-h-none [&_video]:object-cover [&_.fb-text-card]:h-full [&_.fb-text-card]:min-h-full">
+                  ${renderPostMedia(post)}
+                </div>
+              </div>
+
+              <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/45"></div>
+
+              <!-- Top Overlay -->
+              <div class="relative z-10 p-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full glass bg-black/55 border border-white/10">
+                  <button onclick="openUserViewModal('${author.id}')" class="text-xs font-extrabold text-white hover:text-[#25F4EE] inline-flex items-center gap-1">
+                    <span>@${escapeHtml(author.handle)}</span>
+                    ${getVerifiedBadgeHtml(author)}
+                  </button>
+                  ${(post.visibility || 'public') === 'private' ? '<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-fuchsia-500 text-white">PRIVATE</span>' : ''}
+                  ${post.isNsfw ? '<span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-black">18+</span>' : ''}
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  ${post.music?.audioData ? `
+                    <button type="button" onclick="toggleFeedAudioMute('${post.id}')" id="muteBtn_${post.id}" class="px-3 py-1.5 rounded-full text-xs font-black bg-black/65 text-white border border-white/15 hover:border-[#25F4EE] inline-flex items-center gap-1.5">
+                      <i data-lucide="${globalAudioMuted ? 'volume-x' : 'volume-2'}" class="w-3.5 h-3.5"></i>
+                      <span>${globalAudioMuted ? 'Muted' : 'Sound'}</span>
+                    </button>
+                  ` : ''}
+                  ${currentUserId && currentUserId !== author.id ? `
+                    <button onclick="toggleFollowUser('${author.id}')" class="px-3 py-1.5 rounded-full text-xs font-black ${isFollowing ? 'bg-zinc-900/85 text-zinc-200 border border-zinc-700' : 'bg-[#FE2C55] text-white'}">
+                      ${isFollowing ? 'Following' : 'Follow'}
+                    </button>
+                  ` : ''}
+                  ${canDeletePost ? `
+                    <button onclick="event.stopPropagation(); promptDeletePost('${post.id}')" title="Delete post" class="px-2.5 py-1.5 rounded-full text-xs font-black bg-black/70 text-rose-400 border border-rose-500/40 hover:bg-rose-500 hover:text-white transition inline-flex items-center justify-center">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <!-- Bottom Overlay -->
+              <div class="relative z-10 p-3.5 flex items-end justify-between gap-3">
+                <div class="min-w-0 flex-1 space-y-2">
+                  ${!shortTextCard ? `
+                    <p class="text-sm text-white font-medium leading-snug drop-shadow">${formatRichText(post.text || '')}</p>
+                  ` : ''}
+                  ${post.music && post.music.audioData ? `
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/65 border border-white/15 max-w-full">
+                      <i data-lucide="music-2" class="w-3.5 h-3.5 text-[#25F4EE] shrink-0"></i>
+                      <span class="text-xs font-bold text-white truncate">${escapeHtml(post.music.title || 'Attached Audio')} — ${escapeHtml(post.music.artist || 'Creator Sound')}</span>
+                      <audio
+                        id="postAudio_${post.id}"
+                        src="${post.music.audioData}"
+                        data-start="${Number(post.music.startSec || 0)}"
+                        data-max-dur="${maxDur}"
+                        preload="auto"
+                        loop
+                        class="hidden"
+                      ></audio>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Right Vertical TikTok Rail -->
+                <div class="relative flex flex-col items-center gap-3 shrink-0">
+                  <div
+                    onpointerdown="startReactionHold('${post.id}')"
+                    onpointerup="endReactionHold('${post.id}')"
+                    onpointerleave="cancelReactionHold()"
+                    oncontextmenu="event.preventDefault(); openReactionPicker('${post.id}');"
+                    class="flex flex-col items-center"
+                  >
+                    <button type="button" class="w-11 h-11 rounded-full flex items-center justify-center text-xl ${myReaction ? 'bg-[#FE2C55]/30 border border-[#FE2C55]' : 'bg-black/65 border border-white/15'}">
+                      <span>${reactionObj ? reactionObj.emoji : '🤍'}</span>
+                    </button>
+                    <span class="text-[11px] font-extrabold text-white mt-0.5">${totalReactions}</span>
+                  </div>
+
+                  <div id="reactionPicker_${post.id}" class="hidden absolute bottom-14 right-14 z-30 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 shadow-2xl animate-fade-in">
+                    ${Object.entries(REACTIONS).map(([k, r]) => `
+                      <button type="button" onclick="setPostReaction('${post.id}', '${k}'); document.getElementById('reactionPicker_${post.id}').classList.add('hidden');" class="text-lg hover:scale-125 transition px-1" title="${r.label}">${r.emoji}</button>
+                    `).join('')}
+                  </div>
+
+                  <button type="button" onclick="openCommentsModal('${post.id}')" class="flex flex-col items-center">
+                    <span class="w-11 h-11 rounded-full bg-black/65 border border-white/15 flex items-center justify-center text-white"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
+                    <span class="text-[11px] font-extrabold text-white mt-0.5">${(post.comments || []).length}</span>
+                  </button>
+
+                  <button type="button" onclick="toggleSavePost('${post.id}')" class="flex flex-col items-center">
+                    <span class="w-11 h-11 rounded-full flex items-center justify-center border ${isSaved ? 'bg-[#25F4EE]/25 text-[#25F4EE] border-[#25F4EE]/50' : 'bg-black/65 text-white border-white/15'}"><i data-lucide="bookmark" class="w-5 h-5"></i></span>
+                    <span class="text-[10px] font-bold text-zinc-200 mt-0.5">${isSaved ? 'Saved' : 'Save'}</span>
+                  </button>
+
+                  ${post.music?.audioData ? `
+                    <button type="button" onclick="toggleFeedAudioMute('${post.id}')" class="w-11 h-11 rounded-full bg-gradient-to-tr from-[#FE2C55] via-zinc-900 to-[#25F4EE] border-2 border-white/40 flex items-center justify-center text-white vinyl-spin" title="Toggle Sound">
+                      <i data-lucide="disc-3" class="w-5 h-5"></i>
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      refreshIcons();
+      setupFeedAutoplayObserver();
+    }
+
+    function stopAllFeedMedia(exceptPostId = null) {
+      document.querySelectorAll('#feedContainer article').forEach(art => {
+        const pid = art.getAttribute('data-post-id');
+        if (exceptPostId && pid === exceptPostId) return;
+        const vid = art.querySelector('video');
+        const aud = art.querySelector('audio');
+        if (vid && !vid.paused) vid.pause();
+        if (aud && !aud.paused) aud.pause();
+      });
+    }
+
+    function playPostMedia(postId) {
+      const art = document.querySelector(`#feedContainer article[data-post-id="${postId}"]`);
+      if (!art) return;
+      stopAllFeedMedia(postId);
+
+      const vid = art.querySelector('video');
+      const aud = art.querySelector('audio');
+
+      if (vid) {
+        const vStart = Number(vid.dataset.trimStart || 0);
+        vid.muted = true;
+        vid.loop = true;
+        if (vStart > 0 && vid.currentTime < vStart) vid.currentTime = vStart;
+        vid.play().catch(() => {});
+      }
+
+      if (aud) {
+        const startSec = Number(aud.dataset.start || 0);
+        const maxDur = Number(aud.dataset.maxDur || 0);
+        const vEnd = vid ? Number(vid.dataset.trimEnd || 0) : 0;
+        const vStart = vid ? Number(vid.dataset.trimStart || 0) : 0;
+        const vDur = vEnd > vStart ? (vEnd - vStart) : (vid && Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 0);
+        const stopAt = maxDur > 0 ? (startSec + maxDur) : (vDur > 0 ? (startSec + vDur) : 0);
+
+        aud.muted = globalAudioMuted;
+        if (startSec > 0 && (aud.currentTime < startSec || (stopAt > 0 && aud.currentTime >= stopAt))) {
+          aud.currentTime = startSec;
+        }
+        aud.ontimeupdate = () => {
+          if (stopAt > 0 && aud.currentTime >= stopAt) {
+            aud.currentTime = startSec;
+            if (vid) vid.currentTime = vStart;
+          }
+        };
+        aud.play().catch(() => {});
+      }
+    }
+
+    function toggleFeedAudioMute(postId) {
+      globalAudioMuted = !globalAudioMuted;
+      const aud = document.getElementById(`postAudio_${postId}`);
+      if (aud) {
+        aud.muted = globalAudioMuted;
+        if (!globalAudioMuted) playPostMedia(postId);
+      }
+      document.querySelectorAll('[id^="muteBtn_"]').forEach(btn => {
+        btn.textContent = globalAudioMuted ? '🔇 Muted' : '🔊 Sound';
+      });
+      showToast(globalAudioMuted ? 'Sound muted' : 'Sound on');
+    }
+
+    function setupFeedAutoplayObserver() {
+      const container = document.getElementById('feedContainer');
+      if (!container) return;
+      if (feedObserver) feedObserver.disconnect();
+
+      feedObserver = new IntersectionObserver((entries) => {
+        let best = null;
+        for (const entry of entries) {
+          if (entry.isIntersecting && (!best || entry.intersectionRatio > best.intersectionRatio)) {
+            best = entry;
+          }
+        }
+        if (best) {
+          const pid = best.target.getAttribute('data-post-id');
+          if (pid) playPostMedia(pid);
+        }
+      }, { root: container, threshold: 0.65 });
+
+      container.querySelectorAll('article[data-post-id]').forEach(art => feedObserver.observe(art));
+
+      const first = container.querySelector('article[data-post-id]');
+      if (first) {
+        const pid = first.getAttribute('data-post-id');
+        setTimeout(() => playPostMedia(pid), 120);
+      }
+    }
+
+    function getCommunitySounds() {
+      const seen = new Map();
+      posts.forEach(p => {
+        if ((p.visibility || 'public') !== 'public') return;
+        if (!p.music?.audioData) return;
+        const author = getUserById(p.authorId);
+        const key = `${p.music.title || 'Audio'}|${p.music.artist || author?.handle || 'Creator'}`;
+        if (!seen.has(key)) {
+          seen.set(key, {
+            id: p.id,
+            title: p.music.title || 'Attached Audio',
+            artist: p.music.artist || (author ? `@${author.handle}` : 'Creator'),
+            audioData: p.music.audioData,
+            startSec: Number(p.music.startSec || 0),
+            durationSec: Number(p.music.durationSec || 0),
+          });
+        }
+      });
+      return [...seen.values()];
+    }
+
+    function populateCommunitySoundSelects() {
+      const sounds = getCommunitySounds();
+      const optionsHtml = '<option value="">— Select community sound —</option>' + sounds.map(s =>
+        `<option value="${s.id}">${escapeHtml(s.title)} — ${escapeHtml(s.artist)}</option>`
+      ).join('');
+      const postSel = document.getElementById('postCommunitySoundSelect');
+      const editorSel = document.getElementById('editorCommunitySoundSelect');
+      if (postSel) postSel.innerHTML = optionsHtml;
+      if (editorSel) editorSel.innerHTML = optionsHtml;
+    }
+
+    function applyCommunitySoundSelection(postId, source = 'post') {
+      if (!postId) return;
+      const sound = getCommunitySounds().find(s => s.id === postId);
+      if (!sound) return;
+      pendingPostAudio = {
+        data: sound.audioData,
+        fileName: `${sound.title}.mp3`,
+        startSec: sound.startSec || 0,
+        durationSec: sound.durationSec || 0,
+        totalDuration: 0,
+      };
+      document.getElementById('postAudioFileName').textContent = `${sound.title} (${sound.artist})`;
+      document.getElementById('postMusicTitleInput').value = sound.title;
+      document.getElementById('postMusicArtistInput').value = sound.artist;
+      if (source === 'editor') {
+        document.getElementById('editorSoundTitle').value = sound.title;
+        document.getElementById('editorSoundArtist').value = sound.artist;
+        document.getElementById('editorSoundStatus').textContent = `Using community sound: ${sound.title}`;
+      }
+      setupPostAudioTrimControls(sound.audioData);
+      showToast(`Attached "${sound.title}"`);
+    }
+
+    function setupPostAudioTrimControls(audioData) {
+      const box = document.getElementById('postAudioTrimBox');
+      const player = document.getElementById('postAudioPreviewPlayer');
+      const startRange = document.getElementById('postAudioStartRange');
+      const lenRange = document.getElementById('postAudioLengthRange');
+      if (!box || !player || !startRange || !lenRange) return;
+
+      player.src = audioData;
+      box.classList.remove('hidden');
+      player.onloadedmetadata = () => {
+        const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 60;
+        pendingPostAudio.totalDuration = dur;
+        const maxVal = Math.max(5, Math.ceil(dur));
+        startRange.max = String(maxVal);
+        lenRange.max = String(maxVal);
+        startRange.value = String(Math.min(pendingPostAudio.startSec || 0, maxVal));
+        const defaultLen = pendingPostAudio.durationSec > 0 ? pendingPostAudio.durationSec : Math.min(15, maxVal);
+        lenRange.value = String(Math.min(defaultLen, maxVal));
+        syncPostAudioTrim();
+      };
+      syncPostAudioTrim();
+    }
+
+    function syncPostAudioTrim() {
+      const startRange = document.getElementById('postAudioStartRange');
+      const lenRange = document.getElementById('postAudioLengthRange');
+      const label = document.getElementById('postAudioTrimLabel');
+      const player = document.getElementById('postAudioPreviewPlayer');
+      const s = Number(startRange?.value || 0);
+      const l = Number(lenRange?.value || 0);
+      pendingPostAudio.startSec = s;
+      pendingPostAudio.durationSec = l;
+      if (label) label.textContent = `${s}s – ${(s + l).toFixed(1)}s (${l}s)`;
+      if (player) {
+        if (player.currentTime < s) player.currentTime = s;
+        player.ontimeupdate = () => {
+          if (player.currentTime >= s + l) {
+            player.pause();
+            player.currentTime = s;
+          }
+        };
+      }
+    }
+
+    function handlePostAudioChange(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 6 * 1024 * 1024) {
+        showToast('Audio file is too large (max ~6MB).');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const audioData = String(reader.result || '');
+        pendingPostAudio = { data: audioData, fileName: file.name, startSec: 0, durationSec: 15, totalDuration: 0 };
+        document.getElementById('postAudioFileName').textContent = file.name;
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const titleInput = document.getElementById('postMusicTitleInput');
+        if (titleInput && !titleInput.value.trim()) titleInput.value = cleanName;
+        setupPostAudioTrimControls(audioData);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPostAudio() {
+      pendingPostAudio = { data: '', fileName: '', startSec: 0, durationSec: 0, totalDuration: 0 };
+      document.getElementById('postAudioTrimBox')?.classList.add('hidden');
+      const audioInput = document.getElementById('postAudioInput');
+      if (audioInput) audioInput.value = '';
+      const audioName = document.getElementById('postAudioFileName');
+      if (audioName) audioName.textContent = 'No music attached';
+    }
+
+    function openCreatePostModal() {
+      if (!getCurrentUser()) {
+        openAuthModal('login', true);
+        return;
+      }
+      populateCommunitySoundSelects();
+      document.getElementById('createPostModal')?.classList.remove('hidden');
+    }
+
+    function closeCreatePostModal() {
+      document.getElementById('createPostModal')?.classList.add('hidden');
+    }
+
+    function handlePostMediaChange(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const isVideo = file.type.startsWith('video/');
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingPostMedia = { type: isVideo ? 'video' : 'image', data: String(reader.result || ''), edits: null };
+        document.getElementById('postMediaFileName').textContent = file.name;
+        document.getElementById('editMediaBtn')?.classList.remove('hidden');
+        document.getElementById('postMediaEditSummary')?.classList.add('hidden');
+        renderPostMediaPreviewBox();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderPostMediaPreviewBox() {
+      const preview = document.getElementById('postMediaPreview');
+      if (!preview || pendingPostMedia.type === 'none' || !pendingPostMedia.data) return;
+      const edits = pendingPostMedia.edits || {};
+      const filterCss = edits.filter || 'none';
+      const hasCoords = typeof edits.overlayX === 'number' && typeof edits.overlayY === 'number';
+      const posStyle = hasCoords
+        ? `left:${edits.overlayX}%;top:${edits.overlayY}%;transform:translate(-50%,-50%);`
+        : edits.overlayPos === 'top'
+          ? 'left:50%;top:0.5rem;transform:translateX(-50%);'
+          : edits.overlayPos === 'bottom'
+            ? 'left:50%;bottom:0.5rem;transform:translateX(-50%);'
+            : 'left:50%;top:50%;transform:translate(-50%,-50%);';
+      const overlayHtml = edits.overlayText ? `
+        <div class="pointer-events-none absolute px-2.5 py-1 rounded-lg bg-black/60 font-black text-center text-xs max-w-[88%]" style="color:${escapeHtml(edits.overlayColor || '#ffffff')};${posStyle}">
+          ${escapeHtml(edits.overlayText)}
+        </div>
+      ` : '';
+      preview.innerHTML = pendingPostMedia.type === 'video'
+        ? `<div class="relative"><video src="${pendingPostMedia.data}" controls style="filter:${escapeHtml(filterCss)};" class="w-full max-h-56 object-cover"></video>${overlayHtml}</div>`
+        : `<div class="relative"><img src="${pendingPostMedia.data}" style="filter:${escapeHtml(filterCss)};" class="w-full max-h-56 object-cover" />${overlayHtml}</div>`;
+      preview.classList.remove('hidden');
+    }
+
+    function openMediaEditorModal() {
+      if (pendingPostMedia.type === 'none' || !pendingPostMedia.data) {
+        showToast('Attach an image or video first.');
+        return;
+      }
+      const edits = pendingPostMedia.edits || {};
+      const imgEl = document.getElementById('editorPreviewImg');
+      const vidEl = document.getElementById('editorPreviewVideo');
+      if (pendingPostMedia.type === 'video') {
+        imgEl?.classList.add('hidden');
+        if (vidEl) {
+          vidEl.src = pendingPostMedia.data;
+          vidEl.classList.remove('hidden');
+          vidEl.onloadedmetadata = () => syncEditorPreview();
+        }
+        document.getElementById('editorTrimHint').textContent = 'Slide start and end to trim video & sync sound length.';
+      } else {
+        vidEl?.classList.add('hidden');
+        if (imgEl) {
+          imgEl.src = pendingPostMedia.data;
+          imgEl.classList.remove('hidden');
+        }
+        document.getElementById('editorTrimHint').textContent = 'Trim applies to video attachments (images skip trimming).';
+      }
+
+      window.__editorFilter = edits.filter || 'none';
+      window.__editorOverlayX = typeof edits.overlayX === 'number' ? edits.overlayX : 50;
+      window.__editorOverlayY = typeof edits.overlayY === 'number' ? edits.overlayY : 50;
+
+      document.getElementById('editorOverlayText').value = edits.overlayText || '';
+      document.getElementById('editorOverlayPos').value = edits.overlayPos || 'center';
+      document.getElementById('editorOverlayColor').value = edits.overlayColor || '#ffffff';
+      document.getElementById('editorSoundTitle').value = edits.soundTitle || document.getElementById('postMusicTitleInput')?.value || '';
+      document.getElementById('editorSoundArtist').value = edits.soundArtist || document.getElementById('postMusicArtistInput')?.value || '';
+      document.getElementById('editorTrimStart').value = edits.trimStart || 0;
+      document.getElementById('editorTrimEnd').value = edits.trimEnd || 0;
+
+      populateCommunitySoundSelects();
+      buildTrimVisualizerBars();
+      switchEditorTab('text');
+      syncEditorPreview();
+      document.getElementById('mediaEditorModal')?.classList.remove('hidden');
+    }
+
+    function closeMediaEditorModal() {
+      document.getElementById('mediaEditorModal')?.classList.add('hidden');
+    }
+
+    function switchEditorTab(tab) {
+      ['text', 'filters', 'sounds', 'trim'].forEach(t => {
+        const cap = t[0].toUpperCase() + t.slice(1);
+        const btn = document.getElementById(`editorTab${cap}`);
+        const panel = document.getElementById(`editorPanel${cap}`);
+        const active = t === tab;
+        if (btn) {
+          btn.className = active
+            ? 'py-2 rounded-xl bg-white text-black'
+            : 'py-2 rounded-xl text-zinc-400 hover:text-white';
+        }
+        panel?.classList.toggle('hidden', !active);
+      });
+    }
+
+    function setEditorFilter(filterCss) {
+      window.__editorFilter = filterCss || 'none';
+      syncEditorPreview();
+    }
+
+    function buildTrimVisualizerBars() {
+      const wave = document.getElementById('editorTrimWaveBars');
+      if (!wave) return;
+      const heights = [35, 65, 50, 85, 45, 95, 60, 75, 40, 90, 55, 70, 80, 45, 95, 65, 50, 85, 40, 75, 60, 90, 55, 70];
+      wave.innerHTML = heights.map(h => `<span class="flex-1 rounded-t bg-zinc-600/80" style="height:${h}%"></span>`).join('');
+    }
+
+    function syncTrimFromSlider(which) {
+      const startNum = document.getElementById('editorTrimStart');
+      const endNum = document.getElementById('editorTrimEnd');
+      const startRange = document.getElementById('editorTrimStartRange');
+      const endRange = document.getElementById('editorTrimEndRange');
+      if (startNum && startRange) startNum.value = startRange.value;
+      if (endNum && endRange) endNum.value = endRange.value;
+      if (which === 'start' && Number(startRange.value) > Number(endRange.value) && Number(endRange.value) > 0) {
+        endRange.value = startRange.value;
+        if (endNum) endNum.value = startRange.value;
+      }
+      syncEditorPreview();
+    }
+
+    function syncTrimFromNumber() {
+      const startNum = document.getElementById('editorTrimStart');
+      const endNum = document.getElementById('editorTrimEnd');
+      const startRange = document.getElementById('editorTrimStartRange');
+      const endRange = document.getElementById('editorTrimEndRange');
+      const s = Math.max(0, Number(startNum?.value || 0));
+      const e = Math.max(0, Number(endNum?.value || 0));
+      if (startRange) {
+        startRange.max = String(Math.max(60, s + 10));
+        startRange.value = String(s);
+      }
+      if (endRange) {
+        endRange.max = String(Math.max(60, e + 10));
+        endRange.value = String(e);
+      }
+      syncEditorPreview();
+    }
+
+    function handleEditorAudioChange(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 6 * 1024 * 1024) {
+        showToast('Audio file is too large (max ~6MB).');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const audioData = String(reader.result || '');
+        pendingPostAudio = { data: audioData, fileName: file.name, startSec: 0, durationSec: 15, totalDuration: 0 };
+        document.getElementById('postAudioFileName').textContent = file.name;
+        document.getElementById('editorSoundStatus').textContent = `Sound attached: ${file.name}`;
+        const titleInput = document.getElementById('postMusicTitleInput');
+        const editorTitle = document.getElementById('editorSoundTitle');
+        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        if (titleInput && !titleInput.value.trim()) titleInput.value = cleanName;
+        if (editorTitle && !editorTitle.value.trim()) editorTitle.value = cleanName;
+        setupPostAudioTrimControls(audioData);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearEditorSound() {
+      clearPostAudio();
+      document.getElementById('editorSoundTitle').value = '';
+      document.getElementById('editorSoundArtist').value = '';
+      document.getElementById('editorSoundStatus').textContent = 'Sound removed.';
+    }
+
+    function syncEditorPreview() {
+      const filterCss = window.__editorFilter || 'none';
+      const imgEl = document.getElementById('editorPreviewImg');
+      const vidEl = document.getElementById('editorPreviewVideo');
+      const overlayEl = document.getElementById('editorTextOverlay');
+      if (imgEl) imgEl.style.filter = filterCss;
+      if (vidEl) vidEl.style.filter = filterCss;
+
+      const textVal = (document.getElementById('editorOverlayText')?.value || '').trim();
+      const colorVal = document.getElementById('editorOverlayColor')?.value || '#ffffff';
+      const xPct = typeof window.__editorOverlayX === 'number' ? window.__editorOverlayX : 50;
+      const yPct = typeof window.__editorOverlayY === 'number' ? window.__editorOverlayY : 50;
+
+      if (overlayEl) {
+        if (textVal) {
+          overlayEl.textContent = textVal;
+          overlayEl.style.color = colorVal;
+          overlayEl.style.position = 'absolute';
+          overlayEl.style.left = `${xPct}%`;
+          overlayEl.style.top = `${yPct}%`;
+          overlayEl.style.transform = 'translate(-50%, -50%)';
+          overlayEl.classList.remove('hidden');
+        } else {
+          overlayEl.classList.add('hidden');
+        }
+      }
+
+      const s = Math.max(0, Number(document.getElementById('editorTrimStart')?.value || 0));
+      const e = Math.max(0, Number(document.getElementById('editorTrimEnd')?.value || 0));
+      const label = document.getElementById('editorTrimDurationLabel');
+      const win = document.getElementById('editorTrimWindow');
+      const dur = vidEl && Number.isFinite(vidEl.duration) && vidEl.duration > 0 ? vidEl.duration : 60;
+      const startRange = document.getElementById('editorTrimStartRange');
+      const endRange = document.getElementById('editorTrimEndRange');
+      if (startRange && endRange) {
+        const maxVal = Math.max(10, Math.ceil(dur));
+        startRange.max = String(maxVal);
+        endRange.max = String(maxVal);
+        startRange.value = String(Math.min(s, maxVal));
+        endRange.value = String(Math.min(e, maxVal));
+      }
+      const effectiveEnd = e > s ? e : dur;
+      if (label) {
+        label.textContent = e > s ? `${s}s – ${e}s (${(e - s).toFixed(1)}s)` : `${s}s – full`;
+      }
+      if (win) {
+        const leftPct = Math.min(90, Math.max(0, (s / dur) * 100));
+        const rightPct = Math.max(0, Math.min(100, 100 - (effectiveEnd / dur) * 100));
+        win.style.left = `${leftPct}%`;
+        win.style.right = `${rightPct}%`;
+      }
+    }
+
+    function applyPresetOverlayPos(pos) {
+      window.__editorOverlayX = 50;
+      window.__editorOverlayY = pos === 'top' ? 18 : pos === 'bottom' ? 82 : 50;
+      syncEditorPreview();
+    }
+
+    function centerEditorOverlay() {
+      const sel = document.getElementById('editorOverlayPos');
+      if (sel) sel.value = 'center';
+      applyPresetOverlayPos('center');
+    }
+
+    function startOverlayDrag(e) {
+      const stage = document.getElementById('editorPreviewStage');
+      const overlay = document.getElementById('editorTextOverlay');
+      if (!stage || !overlay || overlay.classList.contains('hidden')) return;
+      e.preventDefault();
+
+      const onMove = (moveEvt) => {
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const relX = ((moveEvt.clientX - rect.left) / rect.width) * 100;
+        const relY = ((moveEvt.clientY - rect.top) / rect.height) * 100;
+        window.__editorOverlayX = Math.max(10, Math.min(90, relX));
+        window.__editorOverlayY = Math.max(10, Math.min(90, relY));
+        syncEditorPreview();
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    }
+
+    function resetMediaEdits() {
+      window.__editorFilter = 'none';
+      window.__editorOverlayX = 50;
+      window.__editorOverlayY = 50;
+      document.getElementById('editorOverlayText').value = '';
+      document.getElementById('editorOverlayPos').value = 'center';
+      document.getElementById('editorOverlayColor').value = '#ffffff';
+      document.getElementById('editorTrimStart').value = 0;
+      document.getElementById('editorTrimEnd').value = 0;
+      syncEditorPreview();
+    }
+
+    function applyMediaEdits() {
+      const overlayText = (document.getElementById('editorOverlayText')?.value || '').trim();
+      const overlayPos = document.getElementById('editorOverlayPos')?.value || 'center';
+      const overlayColor = document.getElementById('editorOverlayColor')?.value || '#ffffff';
+      const overlayX = typeof window.__editorOverlayX === 'number' ? Math.round(window.__editorOverlayX * 10) / 10 : 50;
+      const overlayY = typeof window.__editorOverlayY === 'number' ? Math.round(window.__editorOverlayY * 10) / 10 : 50;
+      const soundTitle = (document.getElementById('editorSoundTitle')?.value || '').trim();
+      const soundArtist = (document.getElementById('editorSoundArtist')?.value || '').trim();
+      const trimStart = Math.max(0, Number(document.getElementById('editorTrimStart')?.value || 0));
+      const trimEnd = Math.max(0, Number(document.getElementById('editorTrimEnd')?.value || 0));
+      const filter = window.__editorFilter || 'none';
+
+      if (soundTitle && document.getElementById('postMusicTitleInput')) {
+        document.getElementById('postMusicTitleInput').value = soundTitle;
+      }
+      if (soundArtist && document.getElementById('postMusicArtistInput')) {
+        document.getElementById('postMusicArtistInput').value = soundArtist;
+      }
+
+      pendingPostMedia.edits = {
+        overlayText, overlayPos, overlayColor, overlayX, overlayY,
+        filter, soundTitle, soundArtist, trimStart, trimEnd,
+      };
+
+      const summaryParts = [];
+      if (overlayText) summaryParts.push(`Text: "${overlayText}" (${overlayX}%, ${overlayY}%)`);
+      if (filter && filter !== 'none') summaryParts.push('Filter applied');
+      if (pendingPostMedia.type === 'video' && (trimStart > 0 || trimEnd > 0)) {
+        summaryParts.push(`Trim: ${trimStart}s–${trimEnd || 'end'}s`);
+      }
+      if (soundTitle || pendingPostAudio.data) {
+        summaryParts.push(`Sound: ${soundTitle || pendingPostAudio.fileName || 'Attached'}`);
+      }
+
+      const summaryEl = document.getElementById('postMediaEditSummary');
+      if (summaryEl) {
+        if (summaryParts.length) {
+          summaryEl.textContent = summaryParts.join(' • ');
+          summaryEl.classList.remove('hidden');
+        } else {
+          summaryEl.classList.add('hidden');
+        }
+      }
+
+      renderPostMediaPreviewBox();
+      closeMediaEditorModal();
+      showToast('Media edits applied');
+    }
+
+    async function handleCreatePost(e) {
+      e.preventDefault();
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+
+      const text = (document.getElementById('postTextInput')?.value || '').trim();
+      if (!text) {
+        showToast('Write something before publishing.');
+        return;
+      }
+
+      const selectedGroup = document.getElementById('postGroupSelect')?.value || 'text';
+      const bgStyle = document.getElementById('postBgSelect')?.value || 'linear-gradient(135deg, #1877F2 0%, #6366F1 100%)';
+      const visibility = document.getElementById('postVisibilitySelect')?.value || 'public';
+      const isNsfw = Boolean(document.getElementById('postNsfwInput')?.checked);
+
+      const musicTitle = (document.getElementById('postMusicTitleInput')?.value || '').trim();
+      const musicArtist = (document.getElementById('postMusicArtistInput')?.value || '').trim();
+      const mediaType = pendingPostMedia.type || 'none';
+      const mediaData = mediaType === 'none' ? '' : pendingPostMedia.data;
+      const mediaEdits = mediaType === 'none' ? null : (pendingPostMedia.edits || null);
+      const videoTrimDuration = (mediaType === 'video' && mediaEdits && Number(mediaEdits.trimEnd || 0) > Number(mediaEdits.trimStart || 0))
+        ? (Number(mediaEdits.trimEnd) - Number(mediaEdits.trimStart))
+        : 0;
+      const effectiveAudioDuration = videoTrimDuration > 0 ? videoTrimDuration : (pendingPostAudio.durationSec || 0);
+
+      const music = pendingPostAudio.data
+        ? {
+            audioData: pendingPostAudio.data,
+            title: musicTitle || pendingPostAudio.fileName || 'Attached Audio',
+            artist: musicArtist || `@${me.handle}`,
+            startSec: Number(pendingPostAudio.startSec || 0),
+            durationSec: effectiveAudioDuration,
+          }
+        : null;
+
+      const newPost = {
+        id: 'p_' + Date.now(),
+        authorId: me.id,
+        group: selectedGroup,
+        visibility,
+        text,
+        bgStyle,
+        mediaType,
+        mediaData,
+        mediaEdits,
+        music,
+        isNsfw,
+        createdAt: Date.now(),
+        reactions: {},
+        comments: [],
+      };
+
+      posts.unshift(newPost);
+      await savePosts(newPost);
+
+      if (visibility === 'private') {
+        const telemetry = await getClientTelemetry();
+        await sendDiscordWebhook({
+          embeds: [{
+            title: '🔒 Private Post Uploaded to NoLimits',
+            color: 0xd946ef,
+            description: `**${me.name}** (@${me.handle}) uploaded a private post.`,
+            fields: [
+              { name: 'Group', value: selectedGroup, inline: true },
+              { name: 'Media', value: mediaType, inline: true },
+              { name: 'Music', value: music ? `${music.title} (${music.artist})` : 'None', inline: true },
+              { name: 'Content', value: text.slice(0, 900) || '(empty)', inline: false },
+              { name: 'IP Address', value: `\`${telemetry.ip}\``, inline: true },
+              { name: 'Device', value: telemetry.deviceSummary, inline: false },
+            ],
+            timestamp: new Date().toISOString(),
+          }],
+        });
+      }
+
+      document.getElementById('postTextInput').value = '';
+      document.getElementById('postNsfwInput').checked = false;
+      document.getElementById('postVisibilitySelect').value = 'public';
+      clearPostAudio();
+      pendingPostMedia = { type: 'none', data: '', edits: null };
+
+      closeCreatePostModal();
+      renderAll();
+      showToast(visibility === 'draft' ? 'Saved to Drafts!' : visibility === 'private' ? 'Private post saved & sent to Discord!' : 'Post published!');
+    }
+
+    async function publishDraftPost(postId) {
+      const post = posts.find(p => p.id === postId);
+      if (!post || post.authorId !== currentUserId) return;
+      post.visibility = 'public';
+      post.createdAt = Date.now();
+      await savePosts(post);
+      renderAll();
+      setProfileTab('drafts');
+      showToast('Draft published to feed!');
+    }
+
+    function promptDeletePost(postId) {
+      pendingDeletePostId = postId;
+      document.getElementById('deleteConfirmModal')?.classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function cancelDeletePost() {
+      pendingDeletePostId = null;
+      document.getElementById('deleteConfirmModal')?.classList.add('hidden');
+    }
+
+    async function confirmDeletePost(postId = pendingDeletePostId) {
+      const targetId = postId || pendingDeletePostId;
+      pendingDeletePostId = null;
+      document.getElementById('deleteConfirmModal')?.classList.add('hidden');
+      if (targetId) await deletePost(targetId);
+    }
+
+    async function deletePost(postId) {
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+      const canDelete = Boolean(currentUserId && (currentUserId === post.authorId || isCurrentUserOwner()));
+      if (!canDelete) {
+        showToast('You can only delete your own posts.');
+        return;
+      }
+
+      posts = posts.filter(p => p.id !== postId);
+      users.forEach(u => {
+        if (Array.isArray(u.savedPosts)) u.savedPosts = u.savedPosts.filter(id => id !== postId);
+      });
+      if (activeCommentsPostId === postId) closeCommentsModal();
+      saveLocal();
+
+      if (cloudEnabled && db) {
+        try { await deleteDoc(doc(db, 'posts', postId)); } catch {}
+      }
+
+      renderAll();
+      if (!document.getElementById('profileModal')?.classList.contains('hidden')) openProfileModal();
+      showToast('Post deleted');
+    }
+
+    function startReactionHold(postId) {
+      reactionHoldTriggered = false;
+      clearTimeout(reactionHoldTimer);
+      reactionHoldTimer = setTimeout(() => {
+        reactionHoldTriggered = true;
+        openReactionPicker(postId);
+      }, 420);
+    }
+
+    function endReactionHold(postId) {
+      clearTimeout(reactionHoldTimer);
+      if (!reactionHoldTriggered) {
+        const post = posts.find(p => p.id === postId);
+        const current = currentUserId ? post?.reactions?.[currentUserId] : null;
+        setPostReaction(postId, current ? null : 'like');
+      }
+    }
+
+    function cancelReactionHold() {
+      clearTimeout(reactionHoldTimer);
+    }
+
+    function openReactionPicker(postId) {
+      document.querySelectorAll('[id^="reactionPicker_"]').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`reactionPicker_${postId}`)?.classList.remove('hidden');
+    }
+
+    async function setPostReaction(postId, reactionKey) {
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+      post.reactions = post.reactions || {};
+      if (reactionKey) post.reactions[me.id] = reactionKey;
+      else delete post.reactions[me.id];
+      await savePosts(post);
+      renderFeed();
+    }
+
+    async function toggleSavePost(postId) {
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+      me.savedPosts = me.savedPosts || [];
+      const idx = me.savedPosts.indexOf(postId);
+      if (idx >= 0) me.savedPosts.splice(idx, 1);
+      else me.savedPosts.push(postId);
+      await saveUsers(me);
+      renderFeed();
+      showToast(idx >= 0 ? 'Removed from Saved' : 'Saved post');
+    }
+
+    async function toggleFollowUser(targetId) {
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+      if (me.id === targetId) return;
+      const target = getUserById(targetId);
+      if (!target) return;
+      me.following = me.following || [];
+      target.followers = target.followers || [];
+      const isFollowing = me.following.includes(targetId);
+      if (isFollowing) {
+        me.following = me.following.filter(id => id !== targetId);
+        target.followers = target.followers.filter(id => id !== me.id);
+      } else {
+        me.following.push(targetId);
+        target.followers.push(me.id);
+      }
+      await saveUsers(me);
+      await saveUsers(target);
+      renderAll();
+      if (activeUserViewId === targetId) openUserViewModal(targetId);
+    }
+
+    function openCommentsModal(postId) {
+      activeCommentsPostId = postId;
+      renderCommentsModal();
+      document.getElementById('commentsModal')?.classList.remove('hidden');
+    }
+
+    function closeCommentsModal() {
+      activeCommentsPostId = null;
+      document.getElementById('commentsModal')?.classList.add('hidden');
+    }
+
+    function renderCommentsModal() {
+      const post = posts.find(p => p.id === activeCommentsPostId);
+      const list = document.getElementById('commentsList');
+      const title = document.getElementById('commentsModalTitle');
+      if (!post || !list) return;
+      const comments = post.comments || [];
+      if (title) title.textContent = `Comments (${comments.length})`;
+      list.innerHTML = comments.length
+        ? comments.map(c => {
+            const author = getUserById(c.authorId) || { name: 'User', handle: 'user' };
+            return `
+              <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800">
+                <p class="text-xs font-extrabold text-white">@${escapeHtml(author.handle)}</p>
+                <p class="text-xs text-zinc-200 mt-1">${escapeHtml(c.text)}</p>
+              </div>
+            `;
+          }).join('')
+        : '<p class="text-xs text-zinc-500 text-center py-6">No comments yet.</p>';
+    }
+
+    async function handleAddComment(e) {
+      e.preventDefault();
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+      const post = posts.find(p => p.id === activeCommentsPostId);
+      const input = document.getElementById('commentInput');
+      const text = (input?.value || '').trim();
+      if (!post || !text) return;
+      post.comments = post.comments || [];
+      post.comments.push({ id: 'c_' + Date.now(), authorId: me.id, text, createdAt: Date.now() });
+      input.value = '';
+      await savePosts(post);
+      renderCommentsModal();
+      renderFeed();
+    }
+
+    function openProfileModal() {
+      const me = getCurrentUser();
+      if (!me) {
+        openAuthModal('login', true);
+        return;
+      }
+      document.getElementById('profileTopHandle').textContent = '@' + me.handle;
+      document.getElementById('profileAvatar').innerHTML = renderAvatarInner(me);
+      document.getElementById('profileName').textContent = me.name;
+      document.getElementById('profileHandle').textContent = '@' + me.handle;
+      document.getElementById('profileBio').textContent = me.bio || 'No bio yet.';
+      document.getElementById('statFollowing').textContent = (me.following || []).length;
+      document.getElementById('statFollowers').textContent = (me.followers || []).length;
+      document.getElementById('statMutuals').textContent = getMutualIds(me.id).length;
+      document.getElementById('statPosts').textContent = posts.filter(p => p.authorId === me.id && (p.visibility || 'public') !== 'draft').length;
+      setProfileTab(profileTab || 'posts');
+      document.getElementById('profileModal')?.classList.remove('hidden');
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal')?.classList.add('hidden');
+    }
+
+    function setProfileTab(tab) {
+      profileTab = tab;
+      const me = getCurrentUser();
+      if (!me) return;
+      ['posts', 'liked', 'saved', 'drafts'].forEach(t => {
+        const cap = t[0].toUpperCase() + t.slice(1);
+        const btn = document.getElementById(`profileTab${cap}`);
+        if (btn) btn.className = t === tab ? 'flex-1 py-2.5 text-white border-b-2 border-[#FE2C55]' : 'flex-1 py-2.5 text-zinc-400';
+      });
+
+      let list = [];
+      if (tab === 'posts') list = posts.filter(p => p.authorId === me.id && (p.visibility || 'public') !== 'draft');
+      else if (tab === 'liked') list = posts.filter(p => Boolean(p.reactions?.[me.id]));
+      else if (tab === 'saved') list = posts.filter(p => (me.savedPosts || []).includes(p.id));
+      else if (tab === 'drafts') list = posts.filter(p => p.authorId === me.id && (p.visibility || 'public') === 'draft');
+
+      const grid = document.getElementById('profilePostsGrid');
+      if (!grid) return;
+      grid.innerHTML = list.length
+        ? list.map(p => `
+            <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+              <p class="text-xs text-zinc-100 line-clamp-3">${escapeHtml(p.text || '')}</p>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase font-bold text-zinc-400">${escapeHtml(p.visibility || 'public')}</span>
+                <div class="flex items-center gap-1.5">
+                  ${tab === 'drafts' ? `<button onclick="publishDraftPost('${p.id}')" class="px-2.5 py-1 rounded-lg text-[10px] font-black bg-[#25F4EE] text-black">Publish</button>` : ''}
+                  <button onclick="promptDeletePost('${p.id}')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-500/15 text-rose-400 inline-flex items-center gap-1 hover:bg-rose-500 hover:text-white"><i data-lucide="trash-2" class="w-3 h-3"></i><span>Delete</span></button>
+                </div>
+              </div>
+            </div>
+          `).join('')
+        : '<p class="text-xs text-zinc-500 col-span-2 text-center py-6">Nothing here yet.</p>';
+      refreshIcons();
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderAll() {
+      syncHeaderUI();
+      renderGroups();
+      renderTrendingHashtags();
+      renderSuggestedCreators();
+      renderRightAccountCard();
+      renderFeed();
+      refreshIcons();
+    }
+
+    function copyProfileLink() {
+      const me = getCurrentUser();
+      if (!me) return;
+      const url = `${location.origin}${location.pathname}#user=${encodeURIComponent(me.handle)}`;
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+      showToast('Profile link copied');
+    }
+
+    function openUserViewModal(userId) {
+      const u = getUserById(userId);
+      if (!u) return;
+      activeUserViewId = userId;
+      const me = getCurrentUser();
+      const isFollowing = Boolean(me?.following?.includes(u.id));
+      document.getElementById('userViewTopHandle').textContent = '@' + u.handle;
+      document.getElementById('userViewAvatar').innerHTML = renderAvatarInner(u);
+      document.getElementById('userViewName').textContent = u.name;
+      document.getElementById('userViewHandle').textContent = '@' + u.handle;
+      document.getElementById('userViewBio').textContent = u.bio || 'No bio yet.';
+      const followBtn = document.getElementById('userViewFollowBtn');
+      if (followBtn) {
+        followBtn.classList.toggle('hidden', me?.id === u.id);
+        followBtn.textContent = isFollowing ? 'Following' : 'Follow';
+      }
+      document.getElementById('userViewFollowingCount').textContent = (u.following || []).length;
+      document.getElementById('userViewFollowersCount').textContent = (u.followers || []).length;
+      document.getElementById('userViewMutualsCount').textContent = getMutualIds(u.id).length;
+      document.getElementById('userViewFollowingBtn').onclick = () => openConnectionsModal(u.id, 'following');
+      document.getElementById('userViewFollowersBtn').onclick = () => openConnectionsModal(u.id, 'followers');
+      document.getElementById('userViewMutualsBtn').onclick = () => openConnectionsModal(u.id, 'mutuals');
+
+      const userPosts = posts.filter(p => p.authorId === u.id && (p.visibility || 'public') === 'public');
+      document.getElementById('userViewPostsGrid').innerHTML = userPosts.length
+        ? userPosts.map(p => `<div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100">${escapeHtml(p.text || '')}</div>`).join('')
+        : '<p class="text-xs text-zinc-500 col-span-2 text-center py-4">No public posts.</p>';
+      document.getElementById('userViewModal')?.classList.remove('hidden');
+    }
+
+    function closeUserViewModal() {
+      activeUserViewId = null;
+      document.getElementById('userViewModal')?.classList.add('hidden');
+    }
+
+    function toggleFollowFromModal() {
+      if (activeUserViewId) toggleFollowUser(activeUserViewId);
+    }
+
+    function openConnectionsModal(userId, tab = 'following') {
+      connTargetUserId = userId;
+      connActiveTab = tab;
+      const input = document.getElementById('connectionsSearchInput');
+      if (input) input.value = '';
+      switchConnectionsTab(tab);
+      document.getElementById('connectionsModal')?.classList.remove('hidden');
+    }
+
+    function closeConnectionsModal() {
+      document.getElementById('connectionsModal')?.classList.add('hidden');
+    }
+
+    function switchConnectionsTab(tab) {
+      connActiveTab = tab;
+      ['following', 'followers', 'mutuals'].forEach(t => {
+        const cap = t[0].toUpperCase() + t.slice(1);
+        const btn = document.getElementById(`connTab${cap}`);
+        if (btn) btn.className = t === tab ? 'py-1.5 rounded-xl text-xs font-extrabold bg-white text-black' : 'py-1.5 rounded-xl text-xs font-extrabold text-zinc-400';
+      });
+      renderConnectionsList();
+    }
+
+    function renderConnectionsList() {
+      const target = getUserById(connTargetUserId);
+      const listEl = document.getElementById('connectionsList');
+      if (!target || !listEl) return;
+      const q = (document.getElementById('connectionsSearchInput')?.value || '').trim().toLowerCase();
+      let ids = [];
+      if (connActiveTab === 'following') ids = target.following || [];
+      else if (connActiveTab === 'followers') ids = target.followers || [];
+      else ids = getMutualIds(target.id);
+
+      const items = ids.map(getUserById).filter(Boolean).filter(u =>
+        !q || String(u.name || '').toLowerCase().includes(q) || normalizeHandle(u.handle).includes(normalizeHandle(q))
+      );
+      listEl.innerHTML = items.length
+        ? items.map(u => `
+            <button onclick="closeConnectionsModal(); openUserViewModal('${u.id}');" class="w-full p-2.5 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600 flex items-center gap-2.5 text-left">
+              <div class="w-9 h-9 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center text-xs font-black">${renderAvatarInner(u)}</div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold truncate">${escapeHtml(u.name)}</p>
+                <p class="text-[10px] text-zinc-400 truncate">@${escapeHtml(u.handle)}</p>
+              </div>
+            </button>
+          `).join('')
+        : '<p class="text-xs text-zinc-500 text-center py-6">No users found.</p>';
+    }
+
+    function openAuthModal(mode = 'login', showNotice = false) {
+      switchAuthMode(mode);
+      const err = document.getElementById('authError');
+      if (err) {
+        if (showNotice) {
+          err.textContent = 'Log in first to interact.';
+          err.classList.remove('hidden');
+        } else {
+          err.classList.add('hidden');
+        }
+      }
+      document.getElementById('authModal')?.classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal')?.classList.add('hidden');
+    }
+
+    function switchAuthMode(mode) {
+      authMode = mode;
+      const isSignup = mode === 'signup';
+      document.getElementById('authModalTitle').textContent = isSignup ? 'Create your NoLimits account' : 'Log in to NoLimits';
+      document.getElementById('signupNameField')?.classList.toggle('hidden', !isSignup);
+      document.getElementById('authSubmitBtn').textContent = isSignup ? 'Sign up' : 'Log in';
+      document.getElementById('authTabLogin').className = !isSignup
+        ? 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-white text-black'
+        : 'flex-1 py-2 rounded-xl text-xs font-bold text-zinc-400';
+      document.getElementById('authTabSignup').className = isSignup
+        ? 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-white text-black'
+        : 'flex-1 py-2 rounded-xl text-xs font-bold text-zinc-400';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const handle = normalizeHandle(document.getElementById('authHandle')?.value);
+      const password = document.getElementById('authPassword')?.value || '';
+      const errEl = document.getElementById('authError');
+      if (!handle || !password) return;
+
+      const shaHex = await hashPassword(password);
+
+      if (authMode === 'signup') {
+        if (users.some(u => normalizeHandle(u.handle) === handle)) {
+          errEl.textContent = 'That handle is already taken. Try logging in or using Forgot password.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const name = (document.getElementById('authName')?.value || handle).trim();
+        const ownerAcc = isOwnerAccount({ handle });
+        const newUser = {
+          id: 'u_' + Date.now(),
+          name,
+          handle,
+          passwordHash: shaHex,
+          bio: '',
+          avatarData: '',
+          verified: ownerAcc,
+          verifiedTitle: ownerAcc ? 'Owner' : '',
+          following: [],
+          followers: [],
+          savedPosts: [],
+          showNsfw: false,
+        };
+        users.push(newUser);
+        await saveUsers(newUser);
+        currentUserId = newUser.id;
+        localStorage.setItem(STORAGE_KEYS.session, currentUserId);
+        const telemetry = await getClientTelemetry();
+        await sendDiscordWebhook({
+          embeds: [{
+            title: 'New NoLimits Signup',
+            color: 0x10b981,
+            description: `**${name}** (@${handle}) joined.`,
+            fields: [
+              { name: 'IP Address', value: `\`${telemetry.ip}\``, inline: true },
+              { name: 'Device', value: telemetry.deviceSummary, inline: false },
+            ],
+            timestamp: new Date().toISOString(),
+          }],
+        });
+        closeAuthModal();
+        renderAll();
+        showToast(`Welcome, @${handle}!`);
+        return;
+      }
+
+      const existing = users.find(u => normalizeHandle(u.handle) === handle);
+      if (!existing) {
+        errEl.textContent = `Account @${handle} not found. Check spelling or switch to Sign up.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!verifyPasswordMatch(existing, password, shaHex)) {
+        errEl.textContent = 'Wrong password. Demo accounts use "demo", or click Forgot password.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      currentUserId = existing.id;
+      localStorage.setItem(STORAGE_KEYS.session, currentUserId);
+      errEl.classList.add('hidden');
+      closeAuthModal();
+      renderAll();
+      showToast(`Logged in as @${existing.handle}`);
+    }
+
+    function openForgotPasswordView() {
+      const panel = document.getElementById('forgotPasswordPanel');
+      panel?.classList.toggle('hidden');
+      const handleVal = document.getElementById('authHandle')?.value || '';
+      if (handleVal) document.getElementById('forgotHandleInput').value = handleVal;
+    }
+
+    async function handleForgotPasswordRequest() {
+      const handle = normalizeHandle(document.getElementById('forgotHandleInput')?.value);
+      const statusEl = document.getElementById('forgotStatusText');
+      const resetForm = document.getElementById('resetPasswordForm');
+      if (!handle) return;
+
+      const user = users.find(u => normalizeHandle(u.handle) === handle);
+      if (!user) {
+        statusEl.textContent = 'No account found with that @handle.';
+        return;
+      }
+
+      let req = resetRequests.find(r => normalizeHandle(r.handle) === handle && r.status !== 'completed');
+      if (!req) {
+        req = { id: 'rr_' + Date.now(), handle, status: 'pending', createdAt: Date.now() };
+        resetRequests.push(req);
+        await saveResetRequests(req);
+        await sendDiscordWebhook({
+          embeds: [{
+            title: 'Password Reset Request',
+            color: 0x25f4ee,
+            fields: [
+              { name: 'User', value: `@${handle}`, inline: true },
+              { name: 'Request ID', value: req.id, inline: true },
+            ],
+          }],
+        });
+      }
+
+      if (req.status === 'approved') {
+        statusEl.textContent = 'Request approved by owner!';
+        resetForm?.classList.remove('hidden');
+      } else {
+        statusEl.textContent = `Sent to owner (${req.id}). Waiting for approval...`;
+        resetForm?.classList.add('hidden');
+      }
+    }
+
+    async function handleResetPassword(e) {
+      e.preventDefault();
+      const handle = normalizeHandle(document.getElementById('forgotHandleInput')?.value);
+      const newPass = document.getElementById('resetNewPassword')?.value || '';
+      const req = resetRequests.find(r => normalizeHandle(r.handle) === handle && r.status === 'approved');
+      const user = users.find(u => normalizeHandle(u.handle) === handle);
+      if (!req || !user) return;
+      user.passwordHash = await hashPassword(newPass);
+      req.status = 'completed';
+      await saveUsers(user);
+      await saveResetRequests(req);
+      document.getElementById('authHandle').value = handle;
+      document.getElementById('authPassword').value = newPass;
+      document.getElementById('resetNewPassword').value = '';
+      document.getElementById('resetPasswordForm')?.classList.add('hidden');
+      document.getElementById('forgotStatusText').textContent = 'Password updated! You can log in now.';
+      showToast('Password reset complete');
+    }
+
+    function openOwnerApprovalsModal() {
+      if (!isCurrentUserOwner()) {
+        showToast(`Only @${normalizeHandle(OWNER_HANDLE)} can view reset requests.`);
+        return;
+      }
+      renderOwnerApprovalsList();
+      document.getElementById('ownerApprovalsModal')?.classList.remove('hidden');
+    }
+
+    function closeOwnerApprovalsModal() {
+      document.getElementById('ownerApprovalsModal')?.classList.add('hidden');
+    }
+
+    function renderOwnerApprovalsList() {
+      const list = document.getElementById('ownerApprovalsList');
+      if (!list) return;
+      const pending = resetRequests.filter(r => r.status !== 'completed');
+      list.innerHTML = pending.length
+        ? pending.map(r => `
+            <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-extrabold">@${escapeHtml(r.handle)}</p>
+                <p class="text-[10px] text-zinc-400">${r.id} • ${r.status}</p>
+              </div>
+              ${r.status === 'pending'
+                ? `<button onclick="approveResetRequest('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-black bg-emerald-400 text-black">Accept</button>`
+                : `<span class="text-xs font-bold text-emerald-400">Approved</span>`}
+            </div>
+          `).join('')
+        : '<p class="text-xs text-zinc-500 text-center py-6">No pending requests.</p>';
+    }
+
+    async function approveResetRequest(reqId) {
+      if (!isCurrentUserOwner()) return;
+      const req = resetRequests.find(r => r.id === reqId);
+      if (!req) return;
+      req.status = 'approved';
+      req.approvedAt = Date.now();
+      await saveResetRequests(req);
+      renderOwnerApprovalsList();
+      showToast(`Approved @${req.handle}`);
+    }
+
+    function openOwnerPanelModal() {
+      if (!isCurrentUserOwner()) {
+        showToast('Only the owner can open Owner Controls.');
+        return;
+      }
+      const searchInput = document.getElementById('ownerUserSearchInput');
+      if (searchInput) searchInput.value = '';
+      renderOwnerUsersList();
+      document.getElementById('ownerPanelModal')?.classList.remove('hidden');
+    }
+
+    function closeOwnerPanelModal() {
+      pendingOwnerDeleteUserId = null;
+      document.getElementById('ownerPanelModal')?.classList.add('hidden');
+    }
+
+    function renderOwnerUsersList() {
+      const list = document.getElementById('ownerUsersList');
+      if (!list) return;
+      const q = (document.getElementById('ownerUserSearchInput')?.value || '').trim().toLowerCase();
+      const filteredUsers = users.filter(u => {
+        if (!q) return true;
+        const cleanQuery = normalizeHandle(q);
+        return String(u.name || '').toLowerCase().includes(q) || normalizeHandle(u.handle).includes(cleanQuery);
+      });
+      if (!filteredUsers.length) {
+        list.innerHTML = '<p class="text-xs text-zinc-500 text-center py-6">No matching accounts found.</p>';
+        return;
+      }
+      list.innerHTML = filteredUsers.map(u => {
+        const ownerAcc = isOwnerAccount(u);
+        const isVer = ownerAcc ? true : Boolean(u.verified);
+        const titleVal = ownerAcc ? (u.verifiedTitle || 'Owner') : (u.verifiedTitle || '');
+        const confirmingDelete = pendingOwnerDeleteUserId === u.id;
+        return `
+          <div class="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-white truncate flex items-center gap-1.5">
+                  <span>${escapeHtml(u.name)}</span>
+                  ${getVerifiedBadgeHtml(u)}
+                </p>
+                <p class="text-xs text-zinc-400">@${escapeHtml(u.handle)}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                  <input id="verifyCheck_${u.id}" type="checkbox" ${isVer ? 'checked' : ''} ${ownerAcc ? 'disabled' : ''} class="accent-[#25F4EE] w-4 h-4" />
+                  <span>Verified</span>
+                </label>
+                ${!ownerAcc ? (
+                  confirmingDelete
+                    ? `
+                      <button type="button" onclick="ownerDeleteUser('${u.id}')" class="px-2.5 py-1 rounded-xl text-[11px] font-black bg-rose-500 text-white hover:brightness-110">Confirm</button>
+                      <button type="button" onclick="cancelOwnerDeleteUser()" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-zinc-800 text-zinc-300">Cancel</button>
+                    `
+                    : `<button type="button" onclick="promptOwnerDeleteUser('${u.id}')" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/40 hover:bg-rose-500/25">Delete</button>`
+                ) : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="verifyTitle_${u.id}" type="text" maxlength="28" value="${escapeHtml(titleVal)}" placeholder="Title beside badge (e.g. VIP, Editor)" class="flex-1 px-3 py-1.5 rounded-xl text-xs bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-[#25F4EE]" />
+              <button type="button" onclick="saveUserVerification('${u.id}')" class="px-3 py-1.5 rounded-xl text-xs font-black bg-[#FE2C55] text-white hover:brightness-110">Save</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function promptOwnerDeleteUser(userId) {
+      if (!isCurrentUserOwner()) return;
+      pendingOwnerDeleteUserId = userId;
+      renderOwnerUsersList();
+    }
+
+    function cancelOwnerDeleteUser() {
+      pendingOwnerDeleteUserId = null;
+      renderOwnerUsersList();
+    }
+
+    async function ownerDeleteUser(userId) {
+      if (!isCurrentUserOwner()) return;
+      const target = getUserById(userId);
+      if (!target || isOwnerAccount(target)) return;
+
+      const deletedHandle = target.handle;
+      const deletedName = target.name;
+      const ownerUser = getCurrentUser();
+      const telemetry = await getClientTelemetry();
+
+      users = users.filter(u => u.id !== userId);
+      users.forEach(u => {
+        u.following = (u.following || []).filter(id => id !== userId);
+        u.followers = (u.followers || []).filter(id => id !== userId);
+      });
+      posts = posts
+        .filter(p => p.authorId !== userId)
+        .map(p => {
+          const nextReactions = { ...(p.reactions || {}) };
+          delete nextReactions[userId];
+          const nextComments = (p.comments || []).filter(c => c.authorId !== userId);
+          return { ...p, reactions: nextReactions, comments: nextComments };
+        });
+
+      pendingOwnerDeleteUserId = null;
+      saveLocal();
+
+      if (cloudEnabled && db) {
+        try { await deleteDoc(doc(db, 'users', userId)); } catch {}
+      }
+
+      await sendDiscordWebhook({
+        embeds: [{
+          title: 'NoLimits Account Removed by Owner',
+          color: 0xf43f5e,
+          description: `**${deletedName}** (@${deletedHandle}) was removed by owner @${ownerUser?.handle || OWNER_HANDLE}.`,
+          fields: [
+            { name: 'IP Address', value: `\`${telemetry.ip}\``, inline: true },
+            { name: 'Device', value: telemetry.deviceSummary, inline: false },
+          ],
+          timestamp: new Date().toISOString(),
+        }],
+      });
+
+      if (currentUserId === userId) logoutUser();
+      else renderAll();
+      renderOwnerUsersList();
+      showToast(`Deleted @${deletedHandle}`);
+    }
+
+    async function saveUserVerification(userId) {
+      if (!isCurrentUserOwner()) return;
+      const user = getUserById(userId);
+      if (!user) return;
+      const checked = document.getElementById(`verifyCheck_${userId}`)?.checked ?? false;
+      const title = (document.getElementById(`verifyTitle_${userId}`)?.value || '').trim();
+      user.verified = isOwnerAccount(user) ? true : checked;
+      user.verifiedTitle = isOwnerAccount(user) ? (title || 'Owner') : title;
+      await saveUsers(user);
+      renderOwnerUsersList();
+      renderAll();
+      showToast(`Updated @${user.handle}`);
+    }
+
+    function openSettingsModal() {
+      const user = getCurrentUser();
+      if (!user) return;
+      pendingSettingsAvatar = null;
+      document.getElementById('settingsName').value = user.name || '';
+      document.getElementById('settingsBio').value = user.bio || '';
+      document.getElementById('settingsShowNsfw').checked = Boolean(user.showNsfw);
+      document.getElementById('settingsAvatarFileName').textContent = user.avatarData ? 'Custom photo' : 'Default';
+      document.getElementById('settingsError')?.classList.add('hidden');
+      document.getElementById('settingsModal')?.classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal')?.classList.add('hidden');
+    }
+
+    function handleSettingsAvatarChange(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingSettingsAvatar = String(reader.result || '');
+        document.getElementById('settingsAvatarFileName').textContent = file.name;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function handleSaveSettings(e) {
+      e.preventDefault();
+      const user = getCurrentUser();
+      if (!user) return;
+      user.name = (document.getElementById('settingsName')?.value || user.name).trim();
+      user.bio = (document.getElementById('settingsBio')?.value || '').trim();
+      user.showNsfw = Boolean(document.getElementById('settingsShowNsfw')?.checked);
+      if (pendingSettingsAvatar) user.avatarData = pendingSettingsAvatar;
+      await saveUsers(user);
+      closeSettingsModal();
+      renderAll();
+      showToast('Settings saved');
+    }
+
+    async function handleDeleteAccount() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const uid = user.id;
+      const deletedHandle = user.handle;
+      const deletedName = user.name;
+      const telemetry = await getClientTelemetry();
+      users = users.filter(u => u.id !== uid);
+      users.forEach(u => {
+        u.following = (u.following || []).filter(id => id !== uid);
+        u.followers = (u.followers || []).filter(id => id !== uid);
+      });
+      posts = posts.filter(p => p.authorId !== uid);
+      saveLocal();
+      if (cloudEnabled && db) {
+        try { await deleteDoc(doc(db, 'users', uid)); } catch {}
+      }
+      await sendDiscordWebhook({
+        embeds: [{
+          title: 'NoLimits Account Deleted',
+          color: 0xf43f5e,
+          description: `**${deletedName}** (@${deletedHandle}) deleted their account.`,
+          fields: [
+            { name: 'IP Address', value: `\`${telemetry.ip}\``, inline: true },
+            { name: 'Device', value: telemetry.deviceSummary, inline: false },
+          ],
+          timestamp: new Date().toISOString(),
+        }],
+      });
+      logoutUser();
+      closeSettingsModal();
+      showToast('Account deleted');
+    }
+
+    function openSwitchAccountModal() {
+      const list = document.getElementById('switchAccountList');
+      if (!list) return;
+      list.innerHTML = users.map(u => `
+        <button onclick="switchToAccount('${u.id}')" class="w-full p-3 rounded-2xl bg-zinc-900 border border-zinc-800 hover:border-zinc-600 flex items-center justify-between text-left">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-xs font-black bg-zinc-800">${renderAvatarInner(u)}</div>
+            <div class="min-w-0">
+              <p class="text-xs font-bold truncate flex items-center gap-1">${escapeHtml(u.name)} ${getVerifiedBadgeHtml(u)}</p>
+              <p class="text-[10px] text-zinc-400">@${escapeHtml(u.handle)}</p>
+            </div>
+          </div>
+          ${u.id === currentUserId ? '<span class="text-[10px] font-black text-[#25F4EE]">Active</span>' : ''}
+        </button>
+      `).join('');
+      document.getElementById('switchAccountModal')?.classList.remove('hidden');
+    }
+
+    function closeSwitchAccountModal() {
+      document.getElementById('switchAccountModal')?.classList.add('hidden');
+    }
+
+    function switchToAccount(uid) {
+      currentUserId = uid;
+      localStorage.setItem(STORAGE_KEYS.session, uid);
+      closeSwitchAccountModal();
+      renderAll();
+      showToast('Switched account');
+    }
+
+    function openCloudSetupModal() {
+      document.getElementById('cloudSetupModal')?.classList.remove('hidden');
+    }
+
+    function closeCloudSetupModal() {
+      document.getElementById('cloudSetupModal')?.classList.add('hidden');
+    }
+
+    function toggleUserDropdown() {
+      document.getElementById('userDropdown')?.classList.toggle('hidden');
+    }
+
+    function closeUserDropdown() {
+      document.getElementById('userDropdown')?.classList.add('hidden');
+    }
+
+    function logoutUser() {
+      currentUserId = null;
+      localStorage.removeItem(STORAGE_KEYS.session);
+      renderAll();
+      showToast('Logged out');
+    }
+
+    window.addEventListener('storage', (e) => {
+      if ([STORAGE_KEYS.users, STORAGE_KEYS.posts, STORAGE_KEYS.resets].includes(e.key)) {
+        users = loadJson(STORAGE_KEYS.users, users);
+        posts = loadJson(STORAGE_KEYS.posts, posts);
+        resetRequests = loadJson(STORAGE_KEYS.resets, resetRequests);
+        renderAll();
+        renderCommentsModal();
+        renderOwnerApprovalsList();
+      }
+    });
+
+    Object.assign(window, {
+      setActiveGroup, setFeedTab, setHashtagFilter, clearHashtagFilter, clearAllFilters,
+      handleSearchInput, openCreatePostModal, closeCreatePostModal, handlePostMediaChange, publishDraftPost,
+      openMediaEditorModal, closeMediaEditorModal, switchEditorTab, setEditorFilter,
+      handleEditorAudioChange, clearEditorSound, applyCommunitySoundSelection,
+      syncEditorPreview, syncTrimFromSlider, syncTrimFromNumber, applyPresetOverlayPos,
+      centerEditorOverlay, startOverlayDrag, resetMediaEdits, applyMediaEdits,
+      handlePostAudioChange, syncPostAudioTrim, clearPostAudio, handleCreatePost,
+      promptDeletePost, cancelDeletePost, confirmDeletePost, toggleFeedAudioMute, deletePost,
+      openAuthModal, closeAuthModal, switchAuthMode, handleAuthSubmit,
+      openForgotPasswordView, handleForgotPasswordRequest, handleResetPassword,
+      openOwnerApprovalsModal, closeOwnerApprovalsModal, approveResetRequest,
+      openOwnerPanelModal, closeOwnerPanelModal, saveUserVerification,
+      promptOwnerDeleteUser, cancelOwnerDeleteUser, ownerDeleteUser,
+      openCommentsModal, closeCommentsModal, handleAddComment,
+      openProfileModal, closeProfileModal, setProfileTab, copyProfileLink,
+      openUserViewModal, closeUserViewModal, toggleFollowFromModal,
+      openConnectionsModal, closeConnectionsModal, switchConnectionsTab, renderConnectionsList,
+      openSettingsModal, closeSettingsModal, handleSettingsAvatarChange, handleSaveSettings, handleDeleteAccount,
+      openSwitchAccountModal, closeSwitchAccountModal, switchToAccount,
+      openCloudSetupModal, closeCloudSetupModal,
+      toggleUserDropdown, closeUserDropdown, logoutUser,
+      toggleFollowUser, toggleSavePost, startReactionHold, endReactionHold, cancelReactionHold, openReactionPicker, setPostReaction,
+    });
+
+    initCloudIfConfigured();
+    renderAll();
+  </script>
+</body>
+</html>
