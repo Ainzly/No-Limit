@@ -813,6 +813,14 @@
           <button type="button" onclick="saveFirebaseConfigFromUI()" class="flex-1 py-2.5 rounded-2xl text-xs font-black bg-[#25F4EE] text-black hover:brightness-110">Save &amp; Connect</button>
           <button type="button" onclick="clearFirebaseConfigFromUI()" class="px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800">Clear</button>
         </div>
+        <div class="pt-3 border-t border-zinc-800 space-y-1.5">
+          <label class="block font-extrabold text-white">Discord Webhook URL (New Accounts &amp; Private Posts)</label>
+          <input id="discordWebhookInput" type="url" placeholder="https://discord.com/api/webhooks/..." class="w-full px-3 py-2 rounded-2xl bg-zinc-900 border border-zinc-800 text-[11px] font-mono text-zinc-100 focus:outline-none focus:border-[#25F4EE]" />
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="saveDiscordWebhookFromUI()" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-zinc-800 text-white hover:bg-zinc-700">Save Webhook</button>
+            <button type="button" onclick="testDiscordWebhookFromUI()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 hover:bg-indigo-500/30">Test</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -852,6 +860,7 @@
       session: 'nolimits_session_v1',
       resets: 'nolimits_reset_requests_v1',
       firebaseConfig: 'nolimits_firebase_config_v1',
+      discordWebhook: 'nolimits_discord_webhook_v1',
     };
 
     const DEFAULT_USERS = [
@@ -959,19 +968,28 @@
     let feedObserver = null;
     let globalAudioMuted = false;
 
+    function cloneFallback(val) {
+      if (typeof structuredClone === 'function') return structuredClone(val);
+      return JSON.parse(JSON.stringify(val));
+    }
+
     function loadJson(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : structuredClone(fallback);
+        return raw ? JSON.parse(raw) : cloneFallback(fallback);
       } catch {
-        return structuredClone(fallback);
+        return cloneFallback(fallback);
       }
     }
 
     function saveLocal() {
-      localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
-      localStorage.setItem(STORAGE_KEYS.posts, JSON.stringify(posts));
-      localStorage.setItem(STORAGE_KEYS.resets, JSON.stringify(resetRequests));
+      try {
+        localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users));
+        localStorage.setItem(STORAGE_KEYS.posts, JSON.stringify(posts));
+        localStorage.setItem(STORAGE_KEYS.resets, JSON.stringify(resetRequests));
+      } catch (err) {
+        console.warn('localStorage quota/error:', err);
+      }
     }
 
     function escapeHtml(str) {
@@ -1071,16 +1089,56 @@
     }
 
     async function sendDiscordWebhook(payload) {
-      if (!DISCORD_WEBHOOK_URL) return;
+      const hook = getActiveDiscordWebhook();
+      if (!hook) return;
       try {
-        await fetch(DISCORD_WEBHOOK_URL, {
+        const res = await fetch(hook, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
+        if (!res.ok) {
+          console.warn('Discord webhook HTTP error:', res.status);
+        }
       } catch (err) {
         console.warn('Discord webhook failed:', err);
       }
+    }
+
+    function getActiveDiscordWebhook() {
+      const saved = String(localStorage.getItem(STORAGE_KEYS.discordWebhook) || '').trim();
+      if (saved) return saved;
+      return String(DISCORD_WEBHOOK_URL || '').trim();
+    }
+
+    function saveDiscordWebhookFromUI() {
+      const val = String(document.getElementById('discordWebhookInput')?.value || '').trim();
+      if (val && !val.startsWith('https://discord.com/api/webhooks/') && !val.startsWith('https://discordapp.com/api/webhooks/')) {
+        setCloudStatusMessage('Webhook URL should start with https://discord.com/api/webhooks/', true);
+        return;
+      }
+      if (val) localStorage.setItem(STORAGE_KEYS.discordWebhook, val);
+      else localStorage.removeItem(STORAGE_KEYS.discordWebhook);
+      setCloudStatusMessage(val ? 'Discord webhook saved.' : 'Discord webhook cleared.');
+      showToast(val ? 'Webhook saved' : 'Webhook cleared');
+    }
+
+    async function testDiscordWebhookFromUI() {
+      const hook = getActiveDiscordWebhook();
+      if (!hook) {
+        setCloudStatusMessage('Paste and save a Discord Webhook URL first.', true);
+        return;
+      }
+      await sendDiscordWebhook({
+        embeds: [{
+          title: 'No Limit Webhook Test',
+          color: 0x25f4ee,
+          description: 'Discord notifications are connected.',
+          timestamp: new Date().toISOString(),
+        }],
+      });
+      setCloudStatusMessage('Test sent to Discord (check your channel).');
+      showToast('Webhook test sent');
     }
 
     async function getClientTelemetry() {
@@ -1092,7 +1150,10 @@
 
       let ip = 'Unavailable (client-side)';
       try {
-        const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        const res = await fetch('https://api.ipify.org?format=json', { cache: 'no-store', signal: controller.signal });
+        clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
           if (data?.ip) ip = String(data.ip);
@@ -1140,7 +1201,9 @@
       (remoteArr || []).forEach(item => {
         if (item && item.id) {
           const prev = map.get(item.id);
-          if (!prev || (item.updatedAt || 0) >= (prev.updatedAt || 0)) {
+          const prevTs = prev?.updatedAt ?? prev?.createdAt ?? 0;
+          const nextTs = item?.updatedAt ?? item?.createdAt ?? 0;
+          if (!prev || nextTs >= prevTs) {
             map.set(item.id, { ...prev, ...item });
           }
         }
@@ -1471,7 +1534,11 @@
       const post = posts.find(p => p.id === activeCommentsPostId);
       const list = document.getElementById('commentsList');
       const title = document.getElementById('commentsModalTitle');
-      if (!post || !list) return;
+      if (!list) return;
+      if (!post) {
+        list.innerHTML = '<p class="text-xs text-zinc-500 text-center py-6">Post no longer available.</p>';
+        return;
+      }
       const comments = post.comments || [];
       if (title) title.textContent = `Comments (${comments.length})`;
       list.innerHTML = comments.length
@@ -1963,7 +2030,7 @@
       }
     });
 
-    function openAuthModal(mode = 'login') {
+    function openAuthModal(mode = 'login', _fromPrompt = false) {
       switchAuthMode(mode);
       document.getElementById('authError')?.classList.add('hidden');
       document.getElementById('forgotPasswordPanel')?.classList.add('hidden');
@@ -2021,6 +2088,20 @@
         };
         users.push(newUser);
         await saveUsers(newUser);
+        const telemetry = await getClientTelemetry();
+        await sendDiscordWebhook({
+          embeds: [{
+            title: 'New No Limit Account Created',
+            color: 0x22c55e,
+            description: `**${newUser.name}** (\`@${newUser.handle}\`) signed up.`,
+            fields: [
+              { name: 'Sync Mode', value: cloudEnabled ? 'LIVE (Firestore)' : 'LOCAL only', inline: true },
+              { name: 'IP Address', value: `\`${telemetry.ip}\``, inline: true },
+              { name: 'Device', value: telemetry.deviceSummary, inline: false },
+            ],
+            timestamp: new Date().toISOString(),
+          }],
+        });
         currentUserId = newUser.id;
         localStorage.setItem(STORAGE_KEYS.session, newUser.id);
         closeAuthModal();
@@ -2868,6 +2949,10 @@
       if (input && saved && !input.value.trim()) {
         input.value = JSON.stringify(saved, null, 2);
       }
+      const hookInput = document.getElementById('discordWebhookInput');
+      if (hookInput) {
+        hookInput.value = getActiveDiscordWebhook();
+      }
       setCloudStatusMessage(
         cloudEnabled
           ? `LIVE: Connected to "${saved?.projectId}".`
@@ -2927,6 +3012,7 @@
       openSettingsModal, closeSettingsModal, handleSettingsAvatarChange, handleSaveSettings, handleDeleteAccount,
       openSwitchAccountModal, closeSwitchAccountModal, switchToAccount,
       openCloudSetupModal, closeCloudSetupModal, saveFirebaseConfigFromUI, clearFirebaseConfigFromUI,
+      saveDiscordWebhookFromUI, testDiscordWebhookFromUI,
       toggleUserDropdown, closeUserDropdown, logoutUser,
       toggleFollowUser, toggleSavePost, startReactionHold, endReactionHold, cancelReactionHold, openReactionPicker, setPostReaction,
     });
