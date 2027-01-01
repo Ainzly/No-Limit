@@ -168,16 +168,6 @@
           <div id="headerAvatar" class="w-7 h-7 rounded-full overflow-hidden flex items-center justify-center text-xs font-black bg-zinc-800 shrink-0"></div>
           <span id="headerHandle" class="hidden sm:inline text-xs font-bold text-white max-w-[90px] truncate">@user</span>
         </button>
-        <button onclick="openAuthModal('signup')" class="hidden sm:inline-flex px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-[#25F4EE] text-black hover:brightness-110">
-          Sign up
-        </button>
-      </div>
-
-      <div id="userHeaderMenu" class="hidden relative">
-        <button onclick="toggleUserDropdown()" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 hover:border-zinc-600">
-          <div id="headerAvatar" class="w-7 h-7 rounded-full overflow-hidden flex items-center justify-center text-xs font-black bg-zinc-800"></div>
-          <span id="headerHandle" class="text-xs font-bold text-white max-w-[90px] truncate">@user</span>
-        </button>
         <div id="userDropdown" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl py-1.5 z-50">
           <button onclick="closeUserDropdown(); openProfileModal();" class="w-full px-4 py-2.5 text-left text-sm hover:bg-zinc-900 flex items-center gap-2.5">
             <i data-lucide="user" class="w-4 h-4 text-zinc-300"></i><span>My Profile</span>
@@ -2403,6 +2393,7 @@
         refreshIcons();
       }
     }
+
     function renderConnectionsList() {
       const target = getUserById(connTargetUserId);
       const listEl = document.getElementById('connectionsList');
