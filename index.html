@@ -1780,28 +1780,44 @@
       refreshIcons();
     }
 
+    function syncUsersFromStorage() {
+      const storedUsers = loadJson(STORAGE_KEYS.users, null);
+      if (Array.isArray(storedUsers) && storedUsers.length) {
+        const mergedById = new Map();
+        users.forEach(u => mergedById.set(u.id, u));
+        storedUsers.forEach(u => mergedById.set(u.id, { ...mergedById.get(u.id), ...u }));
+        users = Array.from(mergedById.values());
+      }
+    }
+
     function handleSearchInput() {
       const input = document.getElementById('searchInput');
       const dropdown = document.getElementById('searchResultsDropdown');
       if (!input || !dropdown) return;
-      const q = input.value.trim().toLowerCase();
+      syncUsersFromStorage();
+      const rawQ = input.value.trim();
+      const q = rawQ.toLowerCase();
       if (!q) {
         dropdown.classList.add('hidden');
         dropdown.innerHTML = '';
         return;
       }
       const clean = normalizeHandle(q);
-      const matchedUsers = users.filter(u => String(u.name || '').toLowerCase().includes(q) || normalizeHandle(u.handle).includes(clean)).slice(0, 5);
+      const matchedUsers = users.filter(u =>
+        String(u.name || '').toLowerCase().includes(q) ||
+        normalizeHandle(u.handle).includes(clean) ||
+        String(u.id || '').toLowerCase().includes(q)
+      ).slice(0, 8);
       const matchedPosts = posts.filter(p => (p.visibility || 'public') === 'public' && String(p.text || '').toLowerCase().includes(q)).slice(0, 5);
 
       dropdown.innerHTML = `
         <div class="p-2 space-y-1">
-          ${matchedUsers.length ? `<div class="px-2 py-1 text-[10px] font-black uppercase text-zinc-400">Users</div>` + matchedUsers.map(u => `
+          ${matchedUsers.length ? `<div class="px-2 py-1 text-[10px] font-black uppercase text-zinc-400">Users (${matchedUsers.length})</div>` + matchedUsers.map(u => `
             <button type="button" onclick="document.getElementById('searchResultsDropdown').classList.add('hidden'); openUserViewModal('${u.id}');" class="w-full px-3 py-2 rounded-xl hover:bg-zinc-900 flex items-center gap-2 text-left">
-              <div class="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center text-[10px] font-black">${renderAvatarInner(u)}</div>
-              <div class="min-w-0">
-                <p class="text-xs font-bold truncate">${escapeHtml(u.name)}</p>
-                <p class="text-[10px] text-zinc-400">@${escapeHtml(u.handle)}</p>
+              <div class="w-7 h-7 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center text-[10px] font-black shrink-0">${renderAvatarInner(u)}</div>
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold truncate flex items-center gap-1">${escapeHtml(u.name)} ${getVerifiedBadgeHtml(u)}</p>
+                <p class="text-[10px] text-zinc-400 truncate">@${escapeHtml(u.handle)}</p>
               </div>
             </button>
           `).join('') : ''}
@@ -1815,6 +1831,15 @@
       `;
       dropdown.classList.remove('hidden');
     }
+
+    document.addEventListener('click', (e) => {
+      const input = document.getElementById('searchInput');
+      const dropdown = document.getElementById('searchResultsDropdown');
+      if (!input || !dropdown) return;
+      if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
 
     function openAuthModal(mode = 'login') {
       switchAuthMode(mode);
