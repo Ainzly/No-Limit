@@ -30,14 +30,27 @@
       scroll-snap-type: y mandatory;
       overflow-y: auto;
       height: calc(100vh - 5.5rem);
-      padding-bottom: 4rem;
+      height: calc(100dvh - 5.5rem);
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+      -webkit-overflow-scrolling: touch;
     }
     .tiktok-snap-item {
       scroll-snap-align: start;
       height: calc(100vh - 6.5rem);
-      min-height: 540px;
+      height: calc(100dvh - 6.5rem);
+      min-height: 460px;
       position: relative;
       overflow: hidden;
+    }
+    @media (max-width: 1023px) {
+      .tiktok-snap-feed {
+        height: calc(100dvh - 8.5rem);
+        padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+      }
+      .tiktok-snap-item {
+        height: calc(100dvh - 9.5rem);
+        min-height: 420px;
+      }
     }
     @keyframes spinSlow {
       from { transform: rotate(0deg); }
@@ -230,7 +243,30 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-zinc-900 border border-zinc-700 text-xs sm:text-sm font-bold text-white shadow-2xl animate-fade-in"></div>
+  <div id="toast" class="hidden fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-zinc-900 border border-zinc-700 text-xs sm:text-sm font-bold text-white shadow-2xl animate-fade-in"></div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass bg-zinc-950/90 border-t border-zinc-800/90 px-4 pt-2 flex items-center justify-around" style="padding-bottom: max(0.6rem, env(safe-area-inset-bottom, 0px));">
+    <button onclick="setActiveGroup('foryou'); setFeedTab('foryou');" class="flex flex-col items-center gap-0.5 text-zinc-200 px-3 py-1">
+      <i data-lucide="home" class="w-5 h-5"></i>
+      <span class="text-[10px] font-bold">Home</span>
+    </button>
+    <button onclick="document.getElementById('searchInput')?.focus();" class="flex flex-col items-center gap-0.5 text-zinc-400 px-3 py-1">
+      <i data-lucide="search" class="w-5 h-5"></i>
+      <span class="text-[10px] font-bold">Search</span>
+    </button>
+    <button onclick="openCreatePostModal()" class="flex items-center justify-center w-11 h-8 rounded-xl bg-gradient-to-r from-[#25F4EE] via-white to-[#FE2C55] text-black shadow-md">
+      <i data-lucide="plus" class="w-5 h-5 stroke-[2.5]"></i>
+    </button>
+    <button onclick="openProfileModal()" class="flex flex-col items-center gap-0.5 text-zinc-400 px-3 py-1">
+      <i data-lucide="user" class="w-5 h-5"></i>
+      <span class="text-[10px] font-bold">Profile</span>
+    </button>
+    <button onclick="openSettingsModal()" class="flex flex-col items-center gap-0.5 text-zinc-400 px-3 py-1">
+      <i data-lucide="settings" class="w-5 h-5"></i>
+      <span class="text-[10px] font-bold">Settings</span>
+    </button>
+  </nav>
 
   <!-- Auth Modal -->
   <div id="authModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 glass" onclick="if(event.target===this) closeAuthModal()">
@@ -755,8 +791,18 @@
         <button onclick="closeCloudSetupModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
       </div>
       <div class="p-6 space-y-3 text-xs text-zinc-300 leading-relaxed">
-        <p>This app runs out of the box with <span class="text-white font-bold">localStorage</span> + multi-tab auto-sync.</p>
-        <p>To enable cross-device live sync, paste your Firebase config inside the <code class="text-[#25F4EE]">FIREBASE_CONFIG</code> object in this HTML file and deploy to GitHub Pages.</p>
+        <p class="text-amber-300 font-bold">Why accounts aren't syncing on GitHub Pages:</p>
+        <p>Right now the top-right badge says <span class="text-white font-bold">LOCAL</span>, which means accounts and posts are only saved in <span class="text-white font-bold">each device's own browser</span> (<code class="text-[#25F4EE]">localStorage</code>).</p>
+        <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5">
+          <p class="font-extrabold text-white">To sync accounts across all devices:</p>
+          <ol class="list-decimal list-inside space-y-1 text-zinc-300">
+            <li>Create a free project at <span class="text-[#25F4EE]">console.firebase.google.com</span></li>
+            <li>Enable <span class="text-white font-semibold">Firestore Database</span> (test mode while testing)</li>
+            <li>Add a Web App and copy its <code class="text-[#25F4EE]">firebaseConfig</code></li>
+            <li>In this HTML file, replace <code class="text-[#25F4EE]">const FIREBASE_CONFIG = null;</code> with your config object</li>
+            <li>Re-upload to GitHub — the badge will turn <span class="text-emerald-300 font-bold">LIVE</span></li>
+          </ol>
+        </div>
         <button onclick="closeCloudSetupModal()" class="w-full py-2.5 rounded-2xl text-sm font-black bg-[#25F4EE] text-black">Got it</button>
       </div>
     </div>
