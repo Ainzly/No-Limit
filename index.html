@@ -802,25 +802,23 @@
         <button onclick="closeCloudSetupModal()" class="p-2 rounded-xl hover:bg-zinc-900 text-zinc-400">✕</button>
       </div>
       <div class="p-6 space-y-3 text-xs text-zinc-300 leading-relaxed">
-        <p class="text-amber-300 font-bold">Why accounts aren't syncing on GitHub Pages:</p>
-        <p>Right now the top-right badge says <span class="text-white font-bold">LOCAL</span>, which means accounts and posts are only saved in <span class="text-white font-bold">each device's own browser</span> (<code class="text-[#25F4EE]">localStorage</code>).</p>
-        <div class="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-1.5">
-          <p class="font-extrabold text-white">To sync accounts across all devices:</p>
-          <ol class="list-decimal list-inside space-y-1 text-zinc-300">
-            <li>Create a free project at <span class="text-[#25F4EE]">console.firebase.google.com</span></li>
-            <li>Enable <span class="text-white font-semibold">Firestore Database</span> (test mode while testing)</li>
-            <li>Add a Web App and copy its <code class="text-[#25F4EE]">firebaseConfig</code></li>
-            <li>In this HTML file, replace <code class="text-[#25F4EE]">const FIREBASE_CONFIG = null;</code> with your config object</li>
-            <li>Re-upload to GitHub — the badge will turn <span class="text-emerald-300 font-bold">LIVE</span></li>
-          </ol>
+        <p class="text-amber-300 font-bold">Why accounts aren't syncing across devices:</p>
+        <p>Without a shared Firestore database, each phone/browser only has its own <code class="text-[#25F4EE]">localStorage</code>. Even with Firebase, Firestore <span class="text-white font-bold">Rules</span> must allow reads/writes on <code class="text-[#25F4EE]">users</code> and <code class="text-[#25F4EE]">posts</code>.</p>
+        <p id="cloudStatusText" class="text-zinc-400 font-semibold"></p>
+        <div class="space-y-1.5">
+          <label class="block font-extrabold text-white">Paste Firebase Web Config (JSON or JS object)</label>
+          <textarea id="firebaseConfigInput" rows="5" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}' class="w-full p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-[11px] font-mono text-zinc-100 focus:outline-none focus:border-[#25F4EE]"></textarea>
         </div>
-        <button onclick="closeCloudSetupModal()" class="w-full py-2.5 rounded-2xl text-sm font-black bg-[#25F4EE] text-black">Got it</button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="saveFirebaseConfigFromUI()" class="flex-1 py-2.5 rounded-2xl text-xs font-black bg-[#25F4EE] text-black hover:brightness-110">Save &amp; Connect</button>
+          <button type="button" onclick="clearFirebaseConfigFromUI()" class="px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800">Clear</button>
+        </div>
       </div>
     </div>
   </div>
 
   <script type="module">
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { initializeApp, getApps, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
     import {
       getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy
     } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -853,6 +851,7 @@
       posts: 'nolimits_posts_v1',
       session: 'nolimits_session_v1',
       resets: 'nolimits_reset_requests_v1',
+      firebaseConfig: 'nolimits_firebase_config_v1',
     };
 
     const DEFAULT_USERS = [
@@ -956,6 +955,7 @@
     let reactionHoldTriggered = false;
     let db = null;
     let cloudEnabled = false;
+    let cloudUnsubs = [];
     let feedObserver = null;
     let globalAudioMuted = false;
 
@@ -1102,31 +1102,117 @@
       return { ip, deviceSummary };
     }
 
+    function getActiveFirebaseConfig() {
+      if (FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) return FIREBASE_CONFIG;
+      const saved = loadJson(STORAGE_KEYS.firebaseConfig, null);
+      if (saved && saved.projectId) return saved;
+      return null;
+    }
+
+    function parseFirebaseConfigText(raw) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) return null;
+      try {
+        return JSON.parse(trimmed);
+      } catch {}
+      const withoutAssign = trimmed
+        .replace(/^(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*/i, '')
+        .replace(/;\s*$/, '');
+      const jsonLike = withoutAssign
+        .replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":')
+        .replace(/'/g, '"')
+        .replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(jsonLike);
+    }
+
+    function setCloudStatusMessage(msg, isError = false) {
+      const el = document.getElementById('cloudStatusText');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isError ? 'text-rose-400 font-semibold' : 'text-emerald-300 font-semibold';
+    }
+
+    function mergeById(localArr, remoteArr) {
+      const map = new Map();
+      (localArr || []).forEach(item => {
+        if (item && item.id) map.set(item.id, item);
+      });
+      (remoteArr || []).forEach(item => {
+        if (item && item.id) {
+          const prev = map.get(item.id);
+          if (!prev || (item.updatedAt || 0) >= (prev.updatedAt || 0)) {
+            map.set(item.id, { ...prev, ...item });
+          }
+        }
+      });
+      return Array.from(map.values());
+    }
+
     async function saveUsers(userObj) {
+      if (userObj) {
+        userObj.updatedAt = Date.now();
+        const idx = users.findIndex(u => u.id === userObj.id);
+        if (idx >= 0) users[idx] = userObj;
+        else users.push(userObj);
+      }
       saveLocal();
       if (cloudEnabled && db && userObj) {
-        try { await setDoc(doc(db, 'users', userObj.id), userObj); } catch {}
+        try {
+          await setDoc(doc(db, 'users', userObj.id), userObj, { merge: true });
+        } catch (err) {
+          console.warn('Firestore user save failed:', err);
+          showToast('Cloud save blocked — check Firestore rules');
+        }
       }
     }
 
     async function savePosts(postObj) {
+      if (postObj) {
+        postObj.updatedAt = Date.now();
+        const idx = posts.findIndex(p => p.id === postObj.id);
+        if (idx >= 0) posts[idx] = postObj;
+        else posts.unshift(postObj);
+      }
       saveLocal();
       if (cloudEnabled && db && postObj) {
-        try { await setDoc(doc(db, 'posts', postObj.id), postObj); } catch {}
+        try {
+          await setDoc(doc(db, 'posts', postObj.id), postObj, { merge: true });
+        } catch (err) {
+          console.warn('Firestore post save failed:', err);
+          showToast('Cloud post save blocked — check Firestore rules');
+        }
       }
     }
 
     async function saveResetRequests(reqObj) {
       saveLocal();
       if (cloudEnabled && db && reqObj) {
-        try { await setDoc(doc(db, 'reset_requests', reqObj.id), reqObj); } catch {}
+        try { await setDoc(doc(db, 'reset_requests', reqObj.id), reqObj, { merge: true }); } catch {}
+      }
+    }
+
+    function teardownCloud() {
+      cloudUnsubs.forEach(fn => { try { fn(); } catch {} });
+      cloudUnsubs = [];
+      cloudEnabled = false;
+      db = null;
+      const badge = document.getElementById('cloudBadge');
+      if (badge) {
+        badge.textContent = 'LOCAL';
+        badge.className = 'text-[10px] px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400 font-bold';
       }
     }
 
     function initCloudIfConfigured() {
-      if (!FIREBASE_CONFIG || !FIREBASE_CONFIG.projectId) return;
+      const cfg = getActiveFirebaseConfig();
+      if (!cfg || !cfg.projectId) {
+        teardownCloud();
+        return;
+      }
       try {
-        const app = initializeApp(FIREBASE_CONFIG);
+        teardownCloud();
+        const existing = getApps().find(a => a.name === 'nolimits_cloud');
+        const app = existing ? existing : initializeApp(cfg, 'nolimits_cloud');
         db = getFirestore(app);
         cloudEnabled = true;
         const badge = document.getElementById('cloudBadge');
@@ -1134,30 +1220,69 @@
           badge.textContent = 'LIVE';
           badge.className = 'text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-bold';
         }
-        onSnapshot(query(collection(db, 'users')), (snap) => {
+        setCloudStatusMessage(`Connected to project "${cfg.projectId}". Syncing users & posts.`);
+
+        const unsubUsers = onSnapshot(query(collection(db, 'users')), (snap) => {
           const remoteUsers = snap.docs.map(d => d.data());
-          if (remoteUsers.length) {
-            users = remoteUsers;
-            saveLocal();
-            renderAll();
-          }
+          users = mergeById(users, remoteUsers);
+          saveLocal();
+          renderAll();
+        }, (err) => {
+          console.warn('Firestore users listener error:', err);
+          setCloudStatusMessage(`Read error on users: ${err.message}`, true);
         });
-        onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc')), (snap) => {
+
+        const unsubPosts = onSnapshot(query(collection(db, 'posts'), orderBy('createdAt', 'desc')), (snap) => {
           const remotePosts = snap.docs.map(d => d.data());
-          if (remotePosts.length) {
-            posts = remotePosts;
-            saveLocal();
-            renderAll();
-          }
+          posts = mergeById(posts, remotePosts);
+          saveLocal();
+          renderAll();
+        }, (err) => {
+          console.warn('Firestore posts listener error:', err);
+          setCloudStatusMessage(`Read error on posts: ${err.message}`, true);
         });
-        onSnapshot(query(collection(db, 'reset_requests')), (snap) => {
+
+        const unsubResets = onSnapshot(query(collection(db, 'reset_requests')), (snap) => {
           resetRequests = snap.docs.map(d => d.data());
           saveLocal();
           renderOwnerApprovalsList();
-        });
+        }, () => {});
+
+        cloudUnsubs.push(unsubUsers, unsubPosts, unsubResets);
       } catch (err) {
         console.warn('Firebase init failed:', err);
+        teardownCloud();
+        setCloudStatusMessage(`Config error: ${err.message}`, true);
       }
+    }
+
+    function saveFirebaseConfigFromUI() {
+      const raw = document.getElementById('firebaseConfigInput')?.value || '';
+      try {
+        const parsed = parseFirebaseConfigText(raw);
+        if (!parsed || !parsed.projectId || !parsed.apiKey) {
+          setCloudStatusMessage('Config must include at least apiKey and projectId.', true);
+          return;
+        }
+        localStorage.setItem(STORAGE_KEYS.firebaseConfig, JSON.stringify(parsed));
+        initCloudIfConfigured();
+        showToast('Cloud config saved!');
+      } catch {
+        setCloudStatusMessage('Could not parse config. Paste valid JSON or JS object.', true);
+      }
+    }
+
+    async function clearFirebaseConfigFromUI() {
+      localStorage.removeItem(STORAGE_KEYS.firebaseConfig);
+      const input = document.getElementById('firebaseConfigInput');
+      if (input) input.value = '';
+      teardownCloud();
+      try {
+        const existing = getApps().find(a => a.name === 'nolimits_cloud');
+        if (existing) await deleteApp(existing);
+      } catch {}
+      setCloudStatusMessage('Cleared saved cloud config. Back to LOCAL mode.');
+      showToast('Switched to LOCAL mode');
     }
 
     function syncHeaderUI() {
@@ -1783,10 +1908,7 @@
     function syncUsersFromStorage() {
       const storedUsers = loadJson(STORAGE_KEYS.users, null);
       if (Array.isArray(storedUsers) && storedUsers.length) {
-        const mergedById = new Map();
-        users.forEach(u => mergedById.set(u.id, u));
-        storedUsers.forEach(u => mergedById.set(u.id, { ...mergedById.get(u.id), ...u }));
-        users = Array.from(mergedById.values());
+        users = mergeById(users, storedUsers);
       }
     }
 
@@ -1895,6 +2017,7 @@
           followers: [],
           savedPosts: [],
           showNsfw: false,
+          updatedAt: Date.now(),
         };
         users.push(newUser);
         await saveUsers(newUser);
@@ -1922,6 +2045,7 @@
           followers: [],
           savedPosts: [],
           showNsfw: false,
+          updatedAt: Date.now(),
         };
         users.push(user);
         await saveUsers(user);
@@ -2126,10 +2250,10 @@
         musicArtist,
         isNsfw,
         createdAt: Date.now(),
+        updatedAt: Date.now(),
         reactions: {},
         comments: [],
       };
-      posts.unshift(newPost);
       await savePosts(newPost);
 
       if (visibility === 'private') {
@@ -2739,6 +2863,16 @@
     }
 
     function openCloudSetupModal() {
+      const saved = getActiveFirebaseConfig();
+      const input = document.getElementById('firebaseConfigInput');
+      if (input && saved && !input.value.trim()) {
+        input.value = JSON.stringify(saved, null, 2);
+      }
+      setCloudStatusMessage(
+        cloudEnabled
+          ? `LIVE: Connected to "${saved?.projectId}".`
+          : 'LOCAL mode: Accounts only exist on this browser until connected.'
+      );
       document.getElementById('cloudSetupModal')?.classList.remove('hidden');
     }
 
@@ -2763,8 +2897,8 @@
 
     window.addEventListener('storage', (e) => {
       if ([STORAGE_KEYS.users, STORAGE_KEYS.posts, STORAGE_KEYS.resets].includes(e.key)) {
-        users = loadJson(STORAGE_KEYS.users, users);
-        posts = loadJson(STORAGE_KEYS.posts, posts);
+        users = mergeById(users, loadJson(STORAGE_KEYS.users, []));
+        posts = mergeById(posts, loadJson(STORAGE_KEYS.posts, []));
         resetRequests = loadJson(STORAGE_KEYS.resets, resetRequests);
         renderAll();
         renderCommentsModal();
@@ -2792,7 +2926,7 @@
       openConnectionsModal, closeConnectionsModal, switchConnectionsTab, renderConnectionsList,
       openSettingsModal, closeSettingsModal, handleSettingsAvatarChange, handleSaveSettings, handleDeleteAccount,
       openSwitchAccountModal, closeSwitchAccountModal, switchToAccount,
-      openCloudSetupModal, closeCloudSetupModal,
+      openCloudSetupModal, closeCloudSetupModal, saveFirebaseConfigFromUI, clearFirebaseConfigFromUI,
       toggleUserDropdown, closeUserDropdown, logoutUser,
       toggleFollowUser, toggleSavePost, startReactionHold, endReactionHold, cancelReactionHold, openReactionPicker, setPostReaction,
     });
