@@ -1031,18 +1031,25 @@
     }
 
     async function hashPassword(password) {
-      const enc = new TextEncoder().encode(password);
-      const buf = await crypto.subtle.digest('SHA-256', enc);
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      const clean = String(password || '').trim();
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const enc = new TextEncoder().encode(clean);
+          const buf = await crypto.subtle.digest('SHA-256', enc);
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch {}
+      return clean;
     }
 
     function verifyPasswordMatch(user, plainPassword, shaHex) {
       if (!user) return false;
-      const stored = String(user.passwordHash || '');
+      const cleanPlain = String(plainPassword || '').trim();
+      const stored = String(user.passwordHash || '').trim();
       if (!stored) return true;
       if (stored === shaHex) return true;
-      if (stored === plainPassword) return true;
-      if (stored === 'demo' && plainPassword === 'demo') return true;
+      if (stored === cleanPlain) return true;
+      if (stored === 'demo' && cleanPlain === 'demo') return true;
       return false;
     }
 
@@ -2667,7 +2674,7 @@
     async function handleAuthSubmit(e) {
       e.preventDefault();
       const handle = normalizeHandle(document.getElementById('authHandle')?.value);
-      const password = document.getElementById('authPassword')?.value || '';
+      const password = String(document.getElementById('authPassword')?.value || '').trim();
       const errEl = document.getElementById('authError');
       if (!handle || !password) return;
 
@@ -2699,6 +2706,7 @@
         await saveUsers(newUser);
         currentUserId = newUser.id;
         localStorage.setItem(STORAGE_KEYS.session, currentUserId);
+        errEl.classList.add('hidden');
         const telemetry = await getClientTelemetry();
         await sendDiscordWebhook({
           embeds: [{
